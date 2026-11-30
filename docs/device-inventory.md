@@ -10,7 +10,7 @@ A comprehensive inventory of network hardware and devices deployed in the Battle
 | --------------- | ------------ | ------------------ | ------------------ | --------- | ---------------------------- |
 | Core-Switch-01  | Core Switch  | Data Center Rack 1 | 10.0.0.1           | CSW123456 | Redundant power, 48 ports    |
 | Edge-Router-01  | Router       | MDF                | 10.0.1.1           | ER987654  | ISP uplink, BGP enabled      |
-| Access-Point-01 | WiFi AP      | Floor 2, Room 201  | 10.0.2.10          | AP112233  | 802.11ax, ceiling mounted    |
+| Access-Point-01 | Wi-Fi AP     | Floor 2, Room 201  | 10.0.2.10          | AP112233  | 802.11ax, ceiling mounted    |
 | Firewall-01     | Firewall     | Data Center Rack 2 | 10.0.0.254         | FW445566  | HA pair, VPN termination     |
 | Server-01       | Application  | Data Center Rack 3 | 10.0.3.5           | SV778899  | Ubuntu 22.04, DHCP/static IP |
 | NAS-01          | Storage      | Data Center Rack 4 | 10.0.4.20          | NAS556677 | RAID 10, 20TB usable         |

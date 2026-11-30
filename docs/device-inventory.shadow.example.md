@@ -8,7 +8,7 @@ The public [device inventory](device-inventory.md) has no MAC column. `task fing
 2. Replace the rows with your real device names and MACs. Keep the `Device Name` and `MAC Address` headers; other columns are allowed and ignored.
 3. Run `task fing:inventory-check`.
 
-The check refuses a shadow file that git tracks, and refuses one inside this repository unless git ignores it, so real MACs can't be committed by accident. The `.local.` name is also ignored by `.gitignore` and blocked by the "Forbid local files" pull request check.
+The check refuses a shadow file that Git tracks, and refuses one inside this repository unless Git ignores it, so real MACs can't be committed by accident. The `.local.` name is also ignored by `.gitignore` and blocked by the "Forbid local files" pull request check.
 
 | Device Name     | MAC Address       |
 | --------------- | ----------------- |
