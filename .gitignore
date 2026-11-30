@@ -33,3 +33,7 @@ debug.log
 **/*.tfstate.*
 **/kubeconfig
 **/.netrc
+
+# WLED device info dumps hold the controller's real MAC, the access point's BSSID and a device ID.
+# wled_backup_restore.sh/.ps1 regenerate it; keep it local.
+**/wled-backup/info.json
