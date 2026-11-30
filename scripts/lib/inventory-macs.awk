@@ -72,7 +72,8 @@ done { next }
 }
 
 {
-    if (NF <= mac_col) {
+    # A row without a trailing pipe has one field fewer, so its MAC cell is still field mac_col.
+    if (NF < mac_col) {
         print "WARNING: skipping a row with no MAC Address cell: " $0 > "/dev/stderr"
         next
     }

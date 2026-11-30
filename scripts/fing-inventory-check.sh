@@ -40,17 +40,18 @@ done
 readonly ENV_FILE="${FING_ENV_FILE:-$REPO_ROOT/.env}"
 
 # Prints the value of setting $1 from the environment, else from $ENV_FILE, else "".
-# In the file, an "export " prefix, a CRLF line ending and one pair of matching surrounding quotes
-# are removed; an unquoted value also loses a trailing " # comment".
+# In the file, an "export " prefix, a CRLF line ending, one pair of matching surrounding quotes
+# and a trailing " # comment" are removed.
 setting() {
     local name="$1" value=""
+    local double_quoted='^"([^"]*)"[[:space:]]*(#.*)?$' single_quoted="^'([^']*)'[[:space:]]*(#.*)?$"
     if [[ -n "${!name:-}" ]]; then
         value="${!name}"
     elif [[ -f "$ENV_FILE" ]]; then
         value="$(tr -d '\r' < "$ENV_FILE" \
             | grep -E "^[[:space:]]*(export[[:space:]]+)?${name}=" 2>/dev/null \
             | tail -n 1 | cut -d= -f2- || true)"
-        if [[ "$value" =~ ^\"(.*)\"[[:space:]]*$ || "$value" =~ ^\'(.*)\'[[:space:]]*$ ]]; then
+        if [[ "$value" =~ $double_quoted || "$value" =~ $single_quoted ]]; then
             value="${BASH_REMATCH[1]}"
         else
             value="${value%%[[:space:]]#*}"
@@ -61,7 +62,8 @@ setting() {
 }
 
 # Expands a leading "~/" or "$HOME/" and makes the path absolute, without requiring it to exist.
-# A relative path is read against $2 (default: the current folder).
+# A relative path is read against $2 (default: the current folder). "." and ".." parts are removed
+# by hand, so the git checks below see where the path really points.
 abs_path() {
     local path="$1" base="${2:-$PWD}"
     # shellcheck disable=SC2088,SC2016 # a literal "~/" or "$HOME/" from .env is expanded by hand.
@@ -70,7 +72,22 @@ abs_path() {
         '$HOME/'*) path="$HOME/${path#'$HOME/'}" ;;
     esac
     [[ "$path" == /* ]] || path="$base/$path"
-    printf '%s\n' "$path"
+    normalize_path "$path"
+}
+
+# Removes empty, "." and ".." parts from the absolute path $1 (works on bash 3.2 as well).
+normalize_path() {
+    local part parts=() kept=()
+    IFS=/ read -r -a parts <<< "$1"
+    for part in ${parts[@]+"${parts[@]}"}; do
+        case "$part" in
+            '' | .) ;;
+            ..) [[ ${#kept[@]} -gt 0 ]] && kept=("${kept[@]:0:${#kept[@]}-1}") ;;
+            *) kept+=("$part") ;;
+        esac
+    done
+    local IFS=/
+    printf '/%s\n' "${kept[*]-}"
 }
 
 # Exits with an error when $1 (a file or folder) is tracked by git, or sits inside this
@@ -165,6 +182,8 @@ if [[ ! -d "$SNAPSHOTS_DIR" ]]; then
     mkdir -p "$SNAPSHOTS_DIR"
     chmod 700 "$SNAPSHOTS_DIR"
 fi
+# Check again now that the folder exists, so every symlink on the way is resolved.
+refuse_if_committable "$(cd "$SNAPSHOTS_DIR" && pwd -P)" "Fing snapshot folder"
 readonly SNAPSHOT_FILE="$SNAPSHOTS_DIR/fing-$TODAY.json"
 echo "$FING_RESPONSE" > "$SNAPSHOT_FILE"
 echo "Snapshot: $SNAPSHOT_FILE"

@@ -114,6 +114,16 @@ describe('Fing check shadow file guard', () => {
     expect(result.stderr).toContain('not ignored by git');
   });
 
+  it('refuses a snapshot folder that reaches into the repository through ..', () => {
+    const result = runCheck({
+      FING_SNAPSHOTS_DIR: `/no-such-folder-for-fing-test/..${repoRoot}/docs/fing-snapshots-test`,
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Fing snapshot folder');
+    expect(result.stderr).toContain('not ignored by git');
+  });
+
   it('refuses a snapshot folder that git tracks', () => {
     const result = runCheck({ FING_SNAPSHOTS_DIR: join(repoRoot, 'docs') });
 
@@ -178,6 +188,26 @@ describe('Fing check shadow file guard', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).not.toContain('FING_API_KEY not set');
     expect(result.stderr).toContain(`no device inventory shadow file at ${join(dir, 'shadow.local.md')}.`);
+  });
+
+  it('passes the exact API key from a quoted env file value with a trailing comment', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fing-env-'));
+    const bin = mkdtempSync(join(tmpdir(), 'fing-bin-'));
+    // A stand-in for curl that prints its arguments and fails, so no network is used.
+    writeFileSync(join(bin, 'curl'), '#!/usr/bin/env bash\nprintf "curl-arg:%s\\n" "$@" >&2\nexit 1\n', {
+      mode: 0o755,
+    });
+    writeFileSync(join(dir, 'shadow.local.md'), readFileSync(shadowExamplePath, 'utf8'));
+    const envFile = join(dir, '.env');
+    writeFileSync(
+      envFile,
+      'export FING_API_KEY="from-file" # note\r\nDEVICE_INVENTORY_SHADOW="shadow.local.md" # mine\r\nFING_SNAPSHOTS_DIR=snaps\r\n'
+    );
+
+    const result = runCheck({ FING_ENV_FILE: envFile, FING_API_KEY: '', PATH: `${bin}:${process.env.PATH ?? ''}` });
+
+    expect(result.stderr).toContain('curl-arg:http://127.0.0.1:9/1/devices?auth=from-file\n');
+    expect(result.stderr).toContain('Could not reach Fing API');
   });
 
   it('explains how to create the shadow file when it is missing', () => {
@@ -258,7 +288,7 @@ describe('inventory MAC parser', () => {
     const table = [
       '| Device Name | MAC Address       |',
       '|---|---|',
-      '| Switch-01 |',
+      '| Switch-01',
       '| Router-01 | aa:bb:cc:dd:ee:02 |',
     ].join('\n');
 
@@ -267,6 +297,16 @@ describe('inventory MAC parser', () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toContain('WARNING: skipping a row with no MAC Address cell');
     expect(result.stdout).toBe('AA:BB:CC:DD:EE:02\tRouter-01\n');
+  });
+
+  it('reads the MAC from a row that has no trailing pipe', () => {
+    const table = ['| Device Name | MAC Address |', '|---|---|', '| Switch-01 | aa:bb:cc:dd:ee:01'].join('\n');
+
+    const result = parseMacs(table);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe('AA:BB:CC:DD:EE:01\tSwitch-01\n');
   });
 
   it('fails loudly on a MAC cell that is not a MAC', () => {
