@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import {
+  closeSync,
+  constants,
   existsSync,
-  lstatSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -273,8 +276,15 @@ describe('Fing check shadow file guard', () => {
         PATH: fakeFing({ devices: [] }),
       });
 
-      expect(lstatSync(snapshot).isSymbolicLink()).toBe(false);
-      expect(JSON.parse(readFileSync(snapshot, 'utf8'))).toEqual({ devices: [] });
+      // O_NOFOLLOW makes the open fail if the snapshot is still a symlink; reading through the
+      // same descriptor means the file checked is the file read.
+      const fd = openSync(snapshot, constants.O_RDONLY | constants.O_NOFOLLOW);
+      try {
+        expect(fstatSync(fd).isFile()).toBe(true);
+        expect(JSON.parse(readFileSync(fd, 'utf8'))).toEqual({ devices: [] });
+      } finally {
+        closeSync(fd);
+      }
     }
     expect(existsSync(fileTarget)).toBe(false);
     expect(readdirSync(dirTarget)).toEqual([]);
