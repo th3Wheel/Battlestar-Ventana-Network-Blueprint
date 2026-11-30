@@ -1,5 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -240,6 +250,35 @@ describe('Fing check shadow file guard', () => {
     expect(result.stderr).toContain('Fing snapshot file');
     expect(result.stderr).toContain('not ignored by git');
     expect(existsSync(target)).toBe(false);
+  });
+
+  it("replaces a symlink at today's snapshot name instead of writing through it", () => {
+    // A link that passes the checks (it points outside the repository) stands in for one
+    // swapped in after them: the snapshot must replace the link, not follow it.
+    const snapshots = mkdtempSync(join(tmpdir(), 'fing-snaps-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'fing-elsewhere-'));
+    const fileTarget = join(elsewhere, 'target.json');
+    const dirTarget = join(elsewhere, 'folder');
+    mkdirSync(dirTarget);
+    const today = new Date().toISOString().slice(0, 10);
+    const snapshot = join(snapshots, `fing-${today}.json`);
+
+    for (const target of [fileTarget, dirTarget]) {
+      rmSync(snapshot, { force: true });
+      symlinkSync(target, snapshot);
+
+      runCheck({
+        DEVICE_INVENTORY_SHADOW: privateShadow(),
+        FING_SNAPSHOTS_DIR: snapshots,
+        PATH: fakeFing({ devices: [] }),
+      });
+
+      expect(lstatSync(snapshot).isSymbolicLink()).toBe(false);
+      expect(JSON.parse(readFileSync(snapshot, 'utf8'))).toEqual({ devices: [] });
+    }
+    expect(existsSync(fileTarget)).toBe(false);
+    expect(readdirSync(dirTarget)).toEqual([]);
+    expect(readdirSync(snapshots)).toEqual([`fing-${today}.json`]);
   });
 
   it('refuses a snapshot folder inside the repository that links out of it', () => {

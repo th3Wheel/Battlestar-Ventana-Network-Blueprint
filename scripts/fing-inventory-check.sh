@@ -104,7 +104,8 @@ resolve_path() {
     path="${parent%/}/$base"
     if [[ -L "$path" ]]; then
         ((links < 40)) || return 1
-        target="$(readlink -- "$path")" || return 1
+        # No "--": BSD readlink may not take it, and $path always starts with "/".
+        target="$(readlink "$path")" || return 1
         [[ "$target" == /* ]] || target="${parent%/}/$target"
         resolve_path "$target" "$((links + 1))"
         return
@@ -212,12 +213,29 @@ if [[ ! -d "$SNAPSHOTS_DIR" ]]; then
     mkdir -p "$SNAPSHOTS_DIR"
     chmod 700 "$SNAPSHOTS_DIR"
 fi
-# Check again now that the folder exists, and check the file itself, so neither the folder nor
-# an existing fing-<date>.json can be a symlink into the repository or a tracked file.
+# Check again now that the folder exists, and check today's file, so neither can be a symlink
+# into the repository or a tracked file.
 refuse_if_committable "$SNAPSHOTS_DIR" "Fing snapshot folder"
 readonly SNAPSHOT_FILE="$SNAPSHOTS_DIR/fing-$TODAY.json"
 refuse_if_committable "$SNAPSHOT_FILE" "Fing snapshot file"
-echo "$FING_RESPONSE" > "$SNAPSHOT_FILE"
+# Write without following symlinks, so a link swapped in after the checks can't redirect the
+# data: work from inside the folder (later changes to its path can't move us), check where that
+# really is, write a new private file with mktemp, then rename it over today's file. The rename
+# replaces a symlink at that name instead of writing through it; -T (GNU) or -h (BSD/macOS)
+# stops mv from moving the file into a folder that such a symlink points to.
+(
+    cd -P -- "$SNAPSHOTS_DIR"
+    refuse_if_committable "$(pwd -P)" "Fing snapshot folder"
+    tmp="$(mktemp "./.fing-$TODAY.XXXXXX")"
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '%s\n' "$FING_RESPONSE" > "$tmp"
+    if mv --version >/dev/null 2>&1; then
+        mv -fT -- "$tmp" "./fing-$TODAY.json"
+    else
+        mv -fh -- "$tmp" "./fing-$TODAY.json"
+    fi
+    trap - EXIT
+)
 echo "Snapshot: $SNAPSHOT_FILE"
 
 # --- Extract MACs from Fing ---
