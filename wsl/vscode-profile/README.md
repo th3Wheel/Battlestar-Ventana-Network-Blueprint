@@ -163,7 +163,7 @@ This repo's own `.vscode/settings.json` already uses Prettier as its default for
 
 1. In a WSL window, open `src/index.ts` in your copy of the starter, add `export const x: any = 1;` and save. ESLint underlines `any`.
 2. Break the indentation of a line and save. Prettier puts it back.
-3. Open a Home Assistant YAML file, such as `ha/lovelace.yaml` in this repository. Break its indentation and save. Prettier fixes it, and `!secret` or `!include` lines show no unknown-tag warning.
+3. Open a Home Assistant YAML file from your own configuration, such as `configuration.yaml`. Break its indentation and save. Prettier fixes it, and `!secret` or `!include` lines show no unknown-tag warning.
 4. In a `.ts` file, open the `{ }` language status next to **TypeScript** in the status bar. It names the TypeScript version in use, which should be 7.
 5. In a uv project, put `import sys` above `import os` in a `.py` file and save. Ruff sorts them.
 6. Open a Windows folder in a normal (non-WSL) window. The same dark theme and format on save apply.

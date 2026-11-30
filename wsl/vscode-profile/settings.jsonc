@@ -41,12 +41,14 @@
   "[yaml]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[home-assistant]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   // Teach the Red Hat YAML extension the Home Assistant and ESPHome tags, so
-  // it stops flagging them as unknown. All of them take a single value.
+  // it stops flagging them as unknown. ESPHome's !include also takes a
+  // mapping (file plus vars), so it is listed both ways.
   "yaml.customTags": [
     "!secret scalar",
     "!env_var scalar",
     "!input scalar",
     "!include scalar",
+    "!include mapping",
     "!include_dir_list scalar",
     "!include_dir_named scalar",
     "!include_dir_merge_list scalar",
