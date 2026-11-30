@@ -1,0 +1,77 @@
+# Prints "MAC<TAB>Device Name" for every row of docs/device-inventory.md that has a MAC address.
+#
+# Run with: awk -f scripts/lib/inventory-macs.awk docs/device-inventory.md
+#
+# The MAC column is found by its header, "MAC Address", so columns can be added or moved
+# without breaking the Fing check. MACs are printed as uppercase colon-separated pairs
+# (AA:BB:CC:DD:EE:FF); dashed or dotted forms in the table are accepted and normalized.
+# Rows with a blank MAC cell are skipped. Only the first table in the file is read.
+#
+# Exits 2, with a message on stderr, when the file has no table, the table has no
+# "Device Name" or "MAC Address" column, a MAC cell can't be read as a MAC, or one MAC
+# appears on two rows. Failing loudly keeps a table change from silently turning every
+# Fing device into [NEW].
+
+function trim(s) {
+    gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+    return s
+}
+
+# Returns the MAC in AA:BB:CC:DD:EE:FF form, or "" if s is not 12 hex digits once
+# ":", "-" and "." separators are removed.
+function normalize_mac(s,    hex, out, i) {
+    hex = s
+    gsub(/[-:.]/, "", hex)
+    if (length(hex) != 12 || hex !~ /^[0-9A-Fa-f]+$/) return ""
+    hex = toupper(hex)
+    out = substr(hex, 1, 2)
+    for (i = 3; i <= 12; i += 2) out = out ":" substr(hex, i, 2)
+    return out
+}
+
+function fail(msg) {
+    print "ERROR: " msg > "/dev/stderr"
+    failed = 1
+    exit 2
+}
+
+BEGIN { FS = "|" }
+
+done { next }
+
+# The first non-table line after the table ends it, so a later table can't be read with
+# this table's column positions.
+!/^\|/ { if (seen_header) done = 1; next }
+
+!seen_header {
+    seen_header = 1
+    for (i = 2; i < NF; i++) {
+        h = trim($i)
+        if (h == "Device Name") name_col = i
+        if (h == "MAC Address") mac_col = i
+    }
+    if (!mac_col || !name_col) fail("device inventory table has no \"Device Name\" and \"MAC Address\" columns")
+    next
+}
+
+# Separator row under the header.
+!seen_separator { seen_separator = 1; next }
+
+{
+    name = trim($name_col)
+    cell = trim($mac_col)
+    if (cell == "") next
+    mac = normalize_mac(cell)
+    if (mac == "") fail("\"" cell "\" for " name " is not a MAC address (use AA:BB:CC:DD:EE:FF)")
+    if (mac in owner) fail(mac " is listed for both " owner[mac] " and " name)
+    owner[mac] = name
+    print mac "\t" name
+}
+
+END {
+    if (failed) exit 2
+    if (!seen_header) {
+        print "ERROR: no device inventory table found" > "/dev/stderr"
+        exit 2
+    }
+}
