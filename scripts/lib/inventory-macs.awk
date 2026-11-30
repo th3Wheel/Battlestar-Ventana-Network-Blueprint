@@ -19,12 +19,20 @@ function trim(s) {
     return s
 }
 
-# Returns the MAC in AA:BB:CC:DD:EE:FF form, or "" if s is not 12 hex digits once
-# ":", "-" and "." separators are removed.
-function normalize_mac(s,    hex, out, i) {
+# Returns the MAC in AA:BB:CC:DD:EE:FF form, or "" if s is not a MAC written one of these ways:
+# AA:BB:CC:DD:EE:FF, AA-BB-CC-DD-EE-FF, AABB.CCDD.EEFF or AABBCCDDEEFF. Mixed separators are
+# rejected, since they usually mean a typo.
+function normalize_mac(s,    hex, out, i, h2, h4) {
+    # Patterns are spelled out instead of using {n} intervals, which some awks don't support.
+    h2 = "[0-9A-Fa-f][0-9A-Fa-f]"
+    h4 = h2 h2
+    if (s !~ ("^" h2 ":" h2 ":" h2 ":" h2 ":" h2 ":" h2 "$") \
+        && s !~ ("^" h2 "-" h2 "-" h2 "-" h2 "-" h2 "-" h2 "$") \
+        && s !~ ("^" h4 "[.]" h4 "[.]" h4 "$") \
+        && s !~ ("^" h4 h4 h4 "$")) return ""
     hex = s
     gsub(/[-:.]/, "", hex)
-    if (length(hex) != 12 || hex !~ /^[0-9A-Fa-f]+$/) return ""
+    if (length(hex) != 12) return ""
     hex = toupper(hex)
     out = substr(hex, 1, 2)
     for (i = 3; i <= 12; i += 2) out = out ":" substr(hex, i, 2)
@@ -56,10 +64,18 @@ done { next }
     next
 }
 
-# Separator row under the header.
-!seen_separator { seen_separator = 1; next }
+# Separator row under the header. Without one the first data row would be taken for it.
+!seen_separator {
+    if ($0 !~ /^\|[[:space:]:|-]+$/) fail("device inventory table has no separator row under its header")
+    seen_separator = 1
+    next
+}
 
 {
+    if (NF <= mac_col) {
+        print "WARNING: skipping a row with no MAC Address cell: " $0 > "/dev/stderr"
+        next
+    }
     name = trim($name_col)
     cell = trim($mac_col)
     if (cell == "") next

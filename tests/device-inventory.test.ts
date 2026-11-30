@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,10 +107,30 @@ describe('Fing check shadow file guard', () => {
   });
 
   it('refuses a snapshot folder inside the repository that git does not ignore', () => {
-    const result = runCheck({ FING_SNAPSHOTS_DIR: join(repoRoot, 'baseline', 'fing-snapshots') });
+    const result = runCheck({ FING_SNAPSHOTS_DIR: join(repoRoot, 'docs', 'fing-snapshots-test') });
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Fing snapshot folder');
+    expect(result.stderr).toContain('not ignored by git');
+  });
+
+  it('refuses a snapshot folder that git tracks', () => {
+    const result = runCheck({ FING_SNAPSHOTS_DIR: join(repoRoot, 'docs') });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Fing snapshot folder');
+    expect(result.stderr).toContain('tracked by git');
+  });
+
+  it('refuses a shadow file outside the repository that links to one inside it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fing-link-'));
+    const link = join(dir, 'device-inventory.local.md');
+    symlinkSync(join(repoRoot, 'docs', 'linked-real-macs-test.md'), link);
+
+    const result = runCheck({ DEVICE_INVENTORY_SHADOW: link });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not ignored by git');
   });
 
   it('accepts a shadow file inside the repository when git ignores it', () => {
@@ -131,6 +151,33 @@ describe('Fing check shadow file guard', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`no device inventory shadow file at ${shadow}.`);
+  });
+
+  it('expands ~/ in a path from the env file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fing-env-'));
+    const envFile = join(dir, '.env');
+    const home = mkdtempSync(join(tmpdir(), 'fing-home-'));
+    writeFileSync(envFile, 'DEVICE_INVENTORY_SHADOW=~/inventory/shadow.local.md\n');
+
+    const result = runCheck({ FING_ENV_FILE: envFile, HOME: home });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`no device inventory shadow file at ${home}/inventory/shadow.local.md.`);
+  });
+
+  it('reads an env file with CRLF endings, export prefixes and trailing comments', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fing-env-'));
+    const envFile = join(dir, '.env');
+    writeFileSync(
+      envFile,
+      'export FING_API_KEY=from-file\r\nDEVICE_INVENTORY_SHADOW=shadow.local.md # private copy\r\n'
+    );
+
+    const result = runCheck({ FING_ENV_FILE: envFile, FING_API_KEY: '' });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain('FING_API_KEY not set');
+    expect(result.stderr).toContain(`no device inventory shadow file at ${join(dir, 'shadow.local.md')}.`);
   });
 
   it('explains how to create the shadow file when it is missing', () => {
@@ -185,6 +232,41 @@ describe('inventory MAC parser', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('AA:BB:CC:DD:EE:01\tSwitch-01\nAA:BB:CC:DD:EE:02\tRouter-01\n');
+  });
+
+  it('fails loudly on a MAC with mixed separators', () => {
+    const table = ['| Device Name | MAC Address       |', '|---|---|', '| Switch-01   | aa.bb-cc:dd-ee:01 |'].join(
+      '\n'
+    );
+
+    const result = parseMacs(table);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('is not a MAC address');
+  });
+
+  it('fails loudly when the table has no separator row', () => {
+    const table = ['| Device Name | MAC Address       |', '| Switch-01   | aa:bb:cc:dd:ee:01 |'].join('\n');
+
+    const result = parseMacs(table);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('no separator row');
+  });
+
+  it('warns about a row with no MAC Address cell instead of dropping it silently', () => {
+    const table = [
+      '| Device Name | MAC Address       |',
+      '|---|---|',
+      '| Switch-01 |',
+      '| Router-01 | aa:bb:cc:dd:ee:02 |',
+    ].join('\n');
+
+    const result = parseMacs(table);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain('WARNING: skipping a row with no MAC Address cell');
+    expect(result.stdout).toBe('AA:BB:CC:DD:EE:02\tRouter-01\n');
   });
 
   it('fails loudly on a MAC cell that is not a MAC', () => {

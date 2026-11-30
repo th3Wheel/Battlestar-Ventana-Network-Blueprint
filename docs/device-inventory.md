@@ -23,3 +23,11 @@ A comprehensive inventory of network hardware and devices deployed in the Battle
 >
 > `task fing:inventory-check` reads them from a shadow file that stays off GitHub: a copy of [`device-inventory.shadow.example.md`](device-inventory.shadow.example.md) with real values.
 > Keep it outside the repository at `~/.config/battlestar-ventana/device-inventory.local.md`, or wherever `DEVICE_INVENTORY_SHADOW` points.
+>
+> The check reads these settings from your environment or from `.env` at the repository root (`FING_ENV_FILE` points to another file):
+>
+> - `FING_API_KEY`: required, from Fing Desktop's Local API settings.
+> - `DEVICE_INVENTORY_SHADOW`: the shadow file. Default `~/.config/battlestar-ventana/device-inventory.local.md`.
+> - `FING_SNAPSHOTS_DIR`: where dated Fing snapshots go. Default `~/.local/state/battlestar-ventana/fing-snapshots`.
+>
+> Snapshots hold every device's MAC, so they no longer go in `baseline/fing-snapshots/`. If you ran the check before, move any old `baseline/fing-snapshots/*.json` files to the new folder to keep the change history, or delete them. Git now ignores that old folder.

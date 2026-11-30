@@ -40,36 +40,54 @@ done
 readonly ENV_FILE="${FING_ENV_FILE:-$REPO_ROOT/.env}"
 
 # Prints the value of setting $1 from the environment, else from $ENV_FILE, else "".
-# One pair of matching surrounding quotes is removed from a value read from the file.
+# In the file, an "export " prefix, a CRLF line ending and one pair of matching surrounding quotes
+# are removed; an unquoted value also loses a trailing " # comment".
 setting() {
     local name="$1" value=""
     if [[ -n "${!name:-}" ]]; then
         value="${!name}"
     elif [[ -f "$ENV_FILE" ]]; then
-        value="$(grep -E "^${name}=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
-        if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then
+        value="$(tr -d '\r' < "$ENV_FILE" \
+            | grep -E "^[[:space:]]*(export[[:space:]]+)?${name}=" 2>/dev/null \
+            | tail -n 1 | cut -d= -f2- || true)"
+        if [[ "$value" =~ ^\"(.*)\"[[:space:]]*$ || "$value" =~ ^\'(.*)\'[[:space:]]*$ ]]; then
             value="${BASH_REMATCH[1]}"
+        else
+            value="${value%%[[:space:]]#*}"
+            value="${value%"${value##*[![:space:]]}"}"
         fi
     fi
     printf '%s\n' "$value"
 }
 
 # Expands a leading "~/" or "$HOME/" and makes the path absolute, without requiring it to exist.
+# A relative path is read against $2 (default: the current folder).
 abs_path() {
-    local path="$1"
+    local path="$1" base="${2:-$PWD}"
     # shellcheck disable=SC2088,SC2016 # a literal "~/" or "$HOME/" from .env is expanded by hand.
     case "$path" in
         "~/"*) path="$HOME/${path#"~/"}" ;;
         '$HOME/'*) path="$HOME/${path#'$HOME/'}" ;;
     esac
-    [[ "$path" == /* ]] || path="$PWD/$path"
+    [[ "$path" == /* ]] || path="$base/$path"
     printf '%s\n' "$path"
 }
 
 # Exits with an error when $1 (a file or folder) is tracked by git, or sits inside this
-# repository and is not ignored by git. $2 names it in the message.
+# repository and is not ignored by git. $2 names it in the message. Symlinks are followed, so a
+# path outside the repository that links to a file inside it is checked as that file.
 refuse_if_committable() {
-    local path="$1" what="$2" dir
+    local path="$1" what="$2" resolved
+    resolved="$(readlink -f -- "$path" 2>/dev/null || true)"
+    check_committable "$path" "$path" "$what"
+    if [[ -n "$resolved" && "$resolved" != "$path" ]]; then
+        check_committable "$resolved" "$path" "$what"
+    fi
+}
+
+# Runs the git checks for refuse_if_committable on one path ($1), naming $2 in messages.
+check_committable() {
+    local path="$1" shown="$2" what="$3" dir
     dir="$path"
     [[ -d "$dir" ]] || dir="$(dirname "$path")"
     while [[ ! -d "$dir" ]]; do dir="$(dirname "$dir")"; done
@@ -79,12 +97,12 @@ refuse_if_committable() {
         *) return 0 ;; # outside this repository
     esac
     if [[ -n "$(git -C "$REPO_ROOT" ls-files -- "$path" 2>/dev/null)" ]]; then
-        echo "ERROR: the $what ($path) is tracked by git. Real data must not be committed;" >&2
+        echo "ERROR: the $what ($shown) is tracked by git. Real data must not be committed;" >&2
         echo "       move it outside the repository and set the path in your environment." >&2
         exit 1
     fi
     if ! git -C "$REPO_ROOT" check-ignore -q -- "$path" 2>/dev/null; then
-        echo "ERROR: the $what ($path) is inside the repository and not ignored by git," >&2
+        echo "ERROR: the $what ($shown) is inside the repository and not ignored by git," >&2
         echo "       so it could be committed. Move it outside the repository." >&2
         exit 1
     fi
@@ -99,11 +117,18 @@ FING_API_KEY="$(setting FING_API_KEY)"
 FING_BASE_URL="$(setting FING_BASE_URL)"
 readonly FING_BASE_URL="${FING_BASE_URL:-http://localhost:49090/1}"
 
-SHADOW="$(setting DEVICE_INVENTORY_SHADOW)"
-SHADOW="$(abs_path "${SHADOW:-$HOME/.config/battlestar-ventana/device-inventory.local.md}")"
+# Prints the absolute path held by setting $1, or $2 when it is unset. A relative path from the
+# env file is read against the env file's folder; one from the environment, against $PWD.
+path_setting() {
+    local value base="$PWD"
+    value="$(setting "$1")"
+    if [[ -z "${!1:-}" && -n "$value" ]]; then base="$(cd "$(dirname "$ENV_FILE")" && pwd)"; fi
+    abs_path "${value:-$2}" "$base"
+}
+
+SHADOW="$(path_setting DEVICE_INVENTORY_SHADOW "$HOME/.config/battlestar-ventana/device-inventory.local.md")"
 readonly SHADOW
-SNAPSHOTS_DIR="$(setting FING_SNAPSHOTS_DIR)"
-SNAPSHOTS_DIR="$(abs_path "${SNAPSHOTS_DIR:-$HOME/.local/state/battlestar-ventana/fing-snapshots}")"
+SNAPSHOTS_DIR="$(path_setting FING_SNAPSHOTS_DIR "$HOME/.local/state/battlestar-ventana/fing-snapshots")"
 readonly SNAPSHOTS_DIR
 
 refuse_if_committable "$SHADOW" "device inventory shadow file"
@@ -135,8 +160,11 @@ FING_RESPONSE="$(curl --silent --fail --max-time 10 \
 }
 
 # Save dated snapshot for change tracking history (outside the repo: it holds real MACs)
-mkdir -p "$SNAPSHOTS_DIR"
-chmod 700 "$SNAPSHOTS_DIR"
+# Only a folder this script creates is made private; an existing folder keeps its permissions.
+if [[ ! -d "$SNAPSHOTS_DIR" ]]; then
+    mkdir -p "$SNAPSHOTS_DIR"
+    chmod 700 "$SNAPSHOTS_DIR"
+fi
 readonly SNAPSHOT_FILE="$SNAPSHOTS_DIR/fing-$TODAY.json"
 echo "$FING_RESPONSE" > "$SNAPSHOT_FILE"
 echo "Snapshot: $SNAPSHOT_FILE"
