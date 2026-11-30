@@ -61,18 +61,21 @@
 
 ## 7. MAC Address Mapping
 
+> MAC addresses and USB NIC names in this section are placeholders from the RFC 7042
+> documentation range. Real values are kept outside the repo.
+
 ### Amber Nomad
 
-- `enp0s31f6` → `00:23:24:f1:00:96` (vmbr0 / 10.10.5.5)  
-- `enxa0cec8bd1a0c` → `a0:ce:c8:bd:1a:0c` (vmbr1 / 10.10.10.5)  
-- `wlp2s0` → `00:28:f8:86:92:05` (Wi-Fi, down)  
+- `enp0s31f6` → `00:00:5E:00:53:11` (vmbr0 / 10.10.5.5)  
+- `enx00005e005312` → `00:00:5E:00:53:12` (vmbr1 / 10.10.10.5)  
+- `wlp2s0` → `00:00:5E:00:53:13` (Wi-Fi, down)  
 
 ### Azure Defiant
 
-- `enp2s0` → `40:8d:5c:f7:6a:46` (vmbr1 / VLAN 10)  
-- `enp0s31f6` → `40:8d:5c:f6:1e:ef` (vmbr0 / VLAN 5)  
-- `wlp3s0` → `00:db:df:b3:2b:26` (Wi-Fi, unused)  
-- `enx44a92c5901b2` → `44:a9:2c:59:01:b2` (USB NIC, down)  
+- `enp2s0` → `00:00:5E:00:53:14` (vmbr1 / VLAN 10)  
+- `enp0s31f6` → `00:00:5E:00:53:15` (vmbr0 / VLAN 5)  
+- `wlp3s0` → `00:00:5E:00:53:16` (Wi-Fi, unused)  
+- `enx00005e005317` → `00:00:5E:00:53:17` (USB NIC, down)  
 
 ---
 
