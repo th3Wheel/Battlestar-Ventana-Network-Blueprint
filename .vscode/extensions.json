@@ -10,6 +10,7 @@
         "redhat.vscode-yaml",
         "charliermarsh.ruff",
         "dbaeumer.vscode-eslint",
+        "TypeScriptTeam.native-preview",
         "timonwong.shellcheck",
         "hashicorp.terraform",
         "task.vscode-task"
