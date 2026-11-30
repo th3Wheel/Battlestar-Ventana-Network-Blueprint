@@ -1,0 +1,98 @@
+{
+  // ---------- Shared User settings ----------
+  // Merge into the Windows side: Preferences: Open User Settings (JSON).
+  // WSL windows reuse these automatically. Only machine-scoped settings
+  // need repeating in remote-wsl-settings.jsonc.
+
+  // ---------- Look: stay dark ----------
+  // Swap in your own dark theme here if you use one.
+  "workbench.colorTheme": "Dark Modern",
+  // Don't follow Windows into a light theme or a light high-contrast theme.
+  "window.autoDetectColorScheme": false,
+  "window.autoDetectHighContrast": false,
+
+  // ---------- Same files on both sides ----------
+  // LF everywhere, so files created on Windows match Linux and Prettier.
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+
+  // ---------- Prettier formats, ESLint fixes ----------
+  // On save: ESLint fixes run first (code action), then the formatter.
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit",
+  },
+  // Prettier for the web languages and for YAML. TOML, Markdown notes and
+  // shell scripts keep their own formatters or none.
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[javascriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[jsonc]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[css]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[scss]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[html]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  // YAML, including Home Assistant and ESPHome files. Prettier keeps tags such
+  // as !secret and !include and leaves Jinja templates in strings alone.
+  // "home-assistant" is the language mode the Home Assistant Config Helper
+  // extension gives HA files; Prettier formats it like YAML.
+  "[yaml]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[home-assistant]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  // Teach the Red Hat YAML extension the Home Assistant and ESPHome tags, so
+  // it stops flagging them as unknown. All of them take a single value.
+  "yaml.customTags": [
+    "!secret scalar",
+    "!env_var scalar",
+    "!input scalar",
+    "!include scalar",
+    "!include_dir_list scalar",
+    "!include_dir_named scalar",
+    "!include_dir_merge_list scalar",
+    "!include_dir_merge_named scalar",
+    "!lambda scalar",
+    "!extend scalar",
+    "!remove scalar",
+  ],
+  // Keep Markdown hard line breaks (two trailing spaces).
+  "[markdown]": { "files.trimTrailingWhitespace": false },
+
+  // ---------- TypeScript 7 in the editor ----------
+  // Use the native TypeScript 7 language server (extension
+  // TypeScriptTeam.native-preview) for JavaScript and TypeScript.
+  "js/ts.experimental.useTsgo": true,
+
+  // ---------- Python: ruff formats and fixes, ty checks types ----------
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit",
+    },
+  },
+  // ty provides Python language features; keep Pylance off.
+  // (The ty extension already defaults this to "None"; stating it makes it explicit.)
+  "python.languageServer": "None",
+  // Use the ruff and ty pinned in each project's .venv (these are the defaults).
+  "ruff.importStrategy": "fromEnvironment",
+  "ty.importStrategy": "fromEnvironment",
+  // Type check every file in the project, not only open ones.
+  "ty.diagnosticMode": "workspace",
+
+  // ---------- Mirror workspace extensions into WSL ----------
+  // When a remote window (WSL, and SSH too) connects, VS Code installs any of
+  // these that are installed on Windows but missing there. Themes and the WSL
+  // extension run on Windows, so they are not listed.
+  "remote.defaultExtensionsIfInstalledLocally": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "TypeScriptTeam.native-preview",
+    "redhat.vscode-yaml",
+    "ms-python.python",
+    "ms-python.debugpy",
+    "ms-python.vscode-python-envs",
+    "charliermarsh.ruff",
+    "astral-sh.ty",
+  ],
+}

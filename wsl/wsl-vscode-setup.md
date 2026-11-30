@@ -130,3 +130,7 @@ starts.
    ```
 
 3. Confirm extensions show under **WSL: Ubuntu**.
+
+For the shared settings and extension list (ESLint and Prettier together,
+TypeScript 7, Prettier for Home Assistant YAML) and Node.js through mise, follow
+[One VS Code profile for Windows and WSL](vscode-profile/README.md).

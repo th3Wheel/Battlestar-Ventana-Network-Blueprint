@@ -1,0 +1,9 @@
+{
+  // ---------- Remote [WSL] settings ----------
+  // Paste inside a WSL window: Preferences: Open Remote Settings (JSON) (WSL: <distro>).
+  // Only settings with machine scope go here. VS Code doesn't carry those
+  // from User settings into WSL, and Settings Sync skips them.
+
+  // Each project's uv-managed environment.
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+}

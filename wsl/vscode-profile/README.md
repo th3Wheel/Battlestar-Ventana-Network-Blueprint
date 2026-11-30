@@ -1,0 +1,200 @@
+# One VS Code profile for Windows and WSL
+
+This folder implements the VS Code side of [WSL + VS Code Setup](../wsl-vscode-setup.md): one set of User settings and one extension list, used by VS Code on Windows and inside WSL. ESLint and Prettier work together, TypeScript 7 does the type checking, and Prettier formats YAML, Home Assistant files included. The toolchain it follows is in [Tech Stack Baseline](../../docs/tech-stack-baseline.md).
+
+| File                             | Where it goes                                                                                |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `settings.jsonc`                 | Windows: **Preferences: Open User Settings (JSON)**. WSL windows reuse it.                   |
+| `remote-wsl-settings.jsonc`      | WSL window: **Preferences: Open Remote Settings (JSON) (WSL: _distro_)**                     |
+| `install-windows-extensions.ps1` | Run once in PowerShell on Windows                                                            |
+| `setup-wsl-node.sh`              | Run once inside WSL: Node.js through mise, installed from apt                                |
+| `extensions.jsonc`               | Repos that mix Python and TypeScript, as `.vscode/extensions.json`                           |
+| `starter-ts/`                    | A TypeScript project template: TypeScript 7, typed ESLint and Prettier, in this repo's style |
+
+## How the pieces fit
+
+VS Code runs as two halves when you open a WSL folder. The window, themes and keybindings run on Windows. Language tools (TypeScript 7, ESLint, Prettier, YAML, Python, ruff, ty) run inside WSL, next to the code.
+
+```mermaid
+flowchart LR
+    subgraph WIN["Windows (UI side)"]
+        US["User settings.json<br/>(shared)"]
+        UIX["UI extensions<br/>WSL, themes"]
+        LX["Local copies of workspace extensions"]
+    end
+    subgraph WSL["WSL (workspace side)"]
+        RS["Remote settings.json<br/>(machine-scoped only)"]
+        WX["Workspace extensions<br/>TypeScript 7, ESLint, Prettier,<br/>YAML, Python, ruff, ty"]
+        P["Project: node_modules, .venv,<br/>eslint.config.ts, .prettierrc.json"]
+    end
+    US -- "applies in WSL too;<br/>Remote overrides it" --> RS
+    LX -- "remote.defaultExtensionsIfInstalledLocally<br/>installs on connect" --> WX
+    WX -- "uses the project's own<br/>tsc / eslint / prettier / ruff / ty" --> P
+```
+
+| Thing                                                                                                | Carries into WSL?                              | What to do                                                            |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
+| User settings (most)                                                                                 | Yes, automatically                             | Keep them in Windows User settings                                    |
+| Settings with `machine` or `machine-overridable` scope (for example `python.defaultInterpreterPath`) | No                                             | Put them in Remote [WSL] settings                                     |
+| Themes, keybindings, the WSL extension                                                               | Yes, they run on Windows                       | Nothing                                                               |
+| Workspace extensions                                                                                 | No, WSL keeps its own copies                   | `remote.defaultExtensionsIfInstalledLocally` installs them on connect |
+| Settings Sync and Profiles                                                                           | Sync never moves extensions into or out of WSL | Optional, only for other PCs                                          |
+
+Precedence, lowest to highest: User, Remote, Workspace (`.vscode/settings.json`). Language-specific blocks such as `[yaml]` sit above all the plain settings, so a `[yaml]` formatter in User settings beats a plain `editor.defaultFormatter` in a project. A project's own `[yaml]` block still wins over yours.
+
+## 1. Windows side
+
+### 1.1 Use the Default profile
+
+Stay on the **Default** profile (gear icon > Profiles shows which is active). Everything below lands in it, and new windows use it, unless a folder was already linked to another profile, in which case that folder reopens with its own. A named profile works too, but then the settings file and extensions belong to that profile, and you'd set it with **Use for New Windows** in the Profiles editor.
+
+### 1.2 Install the extensions
+
+In PowerShell on Windows, from a clone of this repo (a clone inside WSL is reachable as `\\wsl.localhost\<distro>\home\<you>\...`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\wsl\vscode-profile\install-windows-extensions.ps1
+```
+
+It checks that `code` is on PATH, installs the WSL extension plus ESLint, Prettier, TypeScript 7, YAML, Python, Python Debugger, Python Environments, Ruff and ty, and ends with a one-line result. If `code` isn't found, reinstall VS Code with **Add to PATH** ticked, then open a new PowerShell window.
+
+### 1.3 Merge the shared User settings
+
+1. In VS Code on Windows, run **Preferences: Open User Settings (JSON)**.
+2. Copy the entries from `settings.jsonc` into it. Keep your own lines (font, zoom), and where both set the same key, take this file's value.
+3. `settings.jsonc` sets the theme to **Dark Modern**. If you already use your own dark theme, keep your `workbench.colorTheme` line instead. Either way, `window.autoDetectColorScheme` and `window.autoDetectHighContrast` set to `false` stop VS Code switching to a light or light high-contrast theme when Windows does.
+4. Before you paste `remote.defaultExtensionsIfInstalledLocally`, look at its current value in the Settings editor. Your list replaces the default rather than adding to it, so copy across anything already there that you want to keep.
+
+What the settings do:
+
+- **ESLint then Prettier on save.** `editor.codeActionsOnSave` runs ESLint's fixes, then `editor.formatOnSave` runs the formatter. eslint-config-prettier (in each project's ESLint config) turns off the ESLint rules that would fight Prettier.
+- **Prettier formats YAML, Home Assistant included.** It's the formatter for JavaScript, TypeScript, JSON, CSS, SCSS, HTML and YAML, plus the `home-assistant` language mode that the Home Assistant Config Helper extension gives HA files.
+  Prettier keeps tags such as `!secret` and `!include` and leaves Jinja templates inside strings alone.
+  This repo's CI already checks YAML with Prettier, so saving in the editor gives the same result.
+  TOML, shell scripts and Markdown notes are left alone.
+- **Home Assistant and ESPHome tags.** `yaml.customTags` tells the Red Hat YAML extension about `!secret`, `!env_var`, `!input`, the `!include` family and ESPHome's `!lambda`, `!extend` and `!remove`, so it stops marking them as unknown tags.
+- **TypeScript 7 in the editor.** `js/ts.experimental.useTsgo` switches JavaScript and TypeScript to the native TypeScript 7 language server from the TypeScript 7 extension (`TypeScriptTeam.native-preview`). To go back to the built-in one, run **Disable TypeScript 7 Language Server**.
+- **Python keeps ruff and ty.** The `[python]` block uses Ruff as formatter and fixer, and ty is the language server with Pylance off.
+- **LF line endings everywhere** (`files.eol`), so files made on Windows match Linux and Prettier. Markdown keeps trailing spaces, because two of them make a hard line break.
+- **`remote.defaultExtensionsIfInstalledLocally`** lists the workspace extensions. Each time a remote window connects, VS Code installs any of them that are on Windows but missing there. This applies to every remote, so they also land on SSH hosts you open in VS Code, such as the Home Assistant host. There, saving a YAML file formats it with Prettier too.
+
+## 2. WSL side
+
+### 2.1 Install Node.js (inside WSL)
+
+```bash
+bash ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/setup-wsl-node.sh
+```
+
+Use the path of your own clone.
+The script installs [mise](https://mise.jdx.dev/) from its apt repository (through `extrepo`, as mise documents for Debian 11+ and Ubuntu 22.04+), installs Node.js 26 LTS as the default, and turns on mise's reading of `.node-version` and `.nvmrc` files, so each project gets its own Node version when you `cd` into it.
+It adds `eval "$(mise activate bash)"` to `~/.bashrc` if it isn't there.
+The repo's dotfile templates for Bash and Zsh activate mise too, so redeploying dotfiles keeps it.
+It's safe to run again.
+
+### 2.2 Connect once and check the extensions
+
+1. In WSL: `mkdir -p ~/code && cd ~/code && code .`. The bottom-left corner should show **WSL: _distro_**.
+2. Open the Extensions view. Under **WSL: _distro_ - Installed** you should see TypeScript 7, ESLint, Prettier, YAML, Python, Python Debugger, Python Environments, Ruff and ty. The first connection can take a minute while they install.
+3. If any are missing, click the cloud icon on the **Local - Installed** title bar (**Install Local Extensions in WSL**) and tick them. A greyed-out extension under **Local - Installed** also has its own **Install in WSL** button.
+
+### 2.3 Add the WSL-only setting
+
+In the WSL window, run **Preferences: Open Remote Settings (JSON) (WSL: _distro_)** and paste `remote-wsl-settings.jsonc`. It holds only `python.defaultInterpreterPath`, because that setting is machine-scoped: VS Code doesn't carry it from User settings into WSL.
+
+## 3. Per project
+
+### 3.1 TypeScript project
+
+From a WSL terminal:
+
+```bash
+cp -r ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/starter-ts ~/code/my-app
+cd ~/code/my-app
+sed -i 's/"name": "starter-ts"/"name": "my-app"/' package.json
+git init
+npm install
+npm run check      # tsc (TypeScript 7), then eslint, then prettier --check
+code .
+```
+
+Copy from the clone inside WSL, not from a Windows folder: copies from `/mnt/c` make every file executable and can bring `*:Zone.Identifier` files along. Trust the folder when VS Code asks. In Restricted Mode, ESLint and the Python extensions don't run at all, and Prettier falls back to its bundled copy instead of the project's.
+
+#### How the starter uses TypeScript 7
+
+TypeScript 7.0 is the native compiler, about ten times faster, but it ships without a programmatic API until 7.1. typescript-eslint's typed rules need that API, so typescript-eslint 8.74 still supports only TypeScript below 6.1. The starter follows the TypeScript team's side-by-side layout:
+
+| Package name in `package.json` | What it installs                   | Used by                                                        |
+| ------------------------------ | ---------------------------------- | -------------------------------------------------------------- |
+| `@typescript/native`           | `typescript@^7.0.2` (TypeScript 7) | `tsc` in `npm run typecheck`, and the editor's language server |
+| `typescript`                   | `@typescript/typescript6@^6.0.2`   | typescript-eslint only (its command is `tsc6`, never used)     |
+
+So type checking on the command line and in the editor is TypeScript 7, and only typed linting runs on TypeScript 6. The starter's `.vscode/settings.json` points the TypeScript 7 extension at the project's own TypeScript 7 with `js/ts.tsdk.path`. When typescript-eslint supports TypeScript 7, drop the `typescript` alias, rename `@typescript/native` to `typescript`, and remove `js/ts.tsdk.path`.
+
+What the starter holds:
+
+| File                      | Role                                                                                                                                                                                                              |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`            | Dev dependencies and `lint`, `lint:fix`, `format`, `typecheck`, `check` scripts                                                                                                                                   |
+| `eslint.config.ts`        | Flat config, typed: `@eslint/js` recommended for all JS and TS files, typescript-eslint `strictTypeChecked` and `stylisticTypeChecked` for TS, Node globals for plain JS, then `eslint-config-prettier/flat` last |
+| `.prettierrc.json`        | Prettier settings, the same as this repo's: single quotes, ES5 trailing commas, 120 columns, LF                                                                                                                   |
+| `tsconfig.json`           | Strict TypeScript, also covering `eslint.config.ts` so typed linting reaches it                                                                                                                                   |
+| `.node-version`           | `26`, read by mise                                                                                                                                                                                                |
+| `.gitattributes`          | Keeps LF in git even when cloned on Windows                                                                                                                                                                       |
+| `.vscode/extensions.json` | Recommends ESLint, Prettier and TypeScript 7                                                                                                                                                                      |
+| `.vscode/settings.json`   | Points the editor at the project's TypeScript 7                                                                                                                                                                   |
+
+Versions checked on npm on 30 Nov 2026: typescript 7.0.2, @typescript/typescript6 6.0.2, eslint 10.16.0, typescript-eslint 8.74.0, eslint-config-prettier 10.1.9, prettier 3.10.1, jiti 2.7.0, globals 17.14.0.
+Prettier is pinned exactly, as Prettier recommends, so a minor release can't reformat files on its own.
+`jiti` is what lets ESLint read a `.ts` config file on Node.
+No `eslint-plugin-prettier`: Prettier runs as the formatter, not as a lint rule.
+
+The starter passes `npm run check`, and `tsc --version` reports 7.0.2. A test file with a type error, an unawaited promise and an `async` function without `await` was caught: the type error by TypeScript 7, the other two by typed ESLint.
+
+### 3.2 Python project
+
+Python projects use uv, ruff and ty as before. For a repo that mixes Python and TypeScript, use `extensions.jsonc` from this folder as `.vscode/extensions.json`, and add the starter's ESLint and Prettier files. Ruff formats `.py` files, Prettier the rest.
+
+### 3.3 This repo
+
+This repo's own `.vscode/settings.json` already uses Prettier as its default formatter. It also sets the Home Assistant tags and points the TypeScript 7 extension at the repo's TypeScript 7 (`package.json` has `typescript` 7.0.2).
+
+## 4. Check it works
+
+1. In a WSL window, open `src/index.ts` in your copy of the starter, add `export const x: any = 1;` and save. ESLint underlines `any`.
+2. Break the indentation of a line and save. Prettier puts it back.
+3. Open a Home Assistant YAML file, such as `ha/lovelace.yaml` in this repo. Break its indentation and save. Prettier fixes it, and `!secret` or `!include` lines show no unknown-tag warning.
+4. In a `.ts` file, open the `{ }` language status next to **TypeScript** in the status bar. It names the TypeScript version in use, which should be 7.
+5. In a uv project, put `import sys` above `import os` in a `.py` file and save. Ruff sorts them.
+6. Open a Windows folder in a normal (non-WSL) window. The same dark theme and format on save apply.
+
+## 5. Troubleshooting
+
+- **ESLint does nothing.** It needs ESLint in the project (`npm install`) and a trusted folder. Check **Output > ESLint**. With ESLint 10 the extension only reads flat config (`eslint.config.*`).
+- **npm install fails with ERESOLVE on typescript-eslint.** The `typescript` name points at TypeScript 7 instead of the `@typescript/typescript6` alias. Restore the two lines from the table in 3.1.
+- **"This workspace is not trusted. Using the bundled version of prettier."** Trust the folder, then run **Developer: Reload Window**.
+- **"Failed to load module… ensure you have run `npm install`".** Prettier is in `package.json` but not installed yet. Run `npm install`.
+- **A Home Assistant file isn't formatted on save.** Check the language mode in the status bar. `YAML` and `Home Assistant` both use Prettier; anything else (for example `Ansible`) doesn't. Files listed in `.prettierignore`, such as this repo's Jinja templates in `ha/templates/`, are skipped on purpose.
+- **Format on save uses the wrong formatter.** A project's `.vscode/settings.json` or another formatter extension overrides it. Run **Format Document With... > Configure Default Formatter**.
+- **An extension didn't appear in WSL.** `remote.defaultExtensionsIfInstalledLocally` only copies extensions already installed on Windows, and without their extension packs. Install it on Windows first, or use **Install in WSL**.
+- **`node` not found after `setup-wsl-node.sh`.** Open a new terminal, or run `source ~/.bashrc`, so mise's activation line runs.
+- **Typed lint is slow on big projects.** Typed rules need the TypeScript 6 program. If it drags, switch `strictTypeChecked` and `stylisticTypeChecked` to `strict` and `stylistic` and drop the `parserOptions` block. Type checking itself stays on TypeScript 7.
+- **Files show as fully changed in git after editing on Windows.** CRLF crept in. `files.eol` covers new files and `.gitattributes` covers git; run `npm run format` to convert old ones.
+
+## 6. Optional: Settings Sync
+
+Turn it on only if you want the same setup on other PCs: Accounts menu > **Backup and Sync Settings**, choose **Settings**, **Extensions** and **Profiles**. It isn't needed for WSL, which reuses your Windows User settings directly. Sync skips machine-scoped settings, and it never moves extensions into or out of WSL, which is why the `remote.defaultExtensionsIfInstalledLocally` list does that job.
+
+## Sources
+
+- VS Code: [Developing in WSL](https://code.visualstudio.com/docs/remote/wsl), [settings precedence](https://code.visualstudio.com/docs/configure/settings), [configuration scopes](https://code.visualstudio.com/api/references/contribution-points), [Settings Sync](https://code.visualstudio.com/docs/configure/settings-sync) and [Profiles](https://code.visualstudio.com/docs/configure/profiles)
+- VS Code source for `remote.defaultExtensionsIfInstalledLocally` (applied on every remote connection, without packs or dependencies): `src/vs/workbench/contrib/remote/common/remote.contribution.ts` in [microsoft/vscode](https://github.com/microsoft/vscode)
+- [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/): no API in 7.0, the `@typescript/typescript6` side-by-side setup, the VS Code extension
+- [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview): `js/ts.experimental.useTsgo` and `js/ts.tsdk.path`
+- typescript-eslint: [TypeScript 7.0.2 support issue](https://github.com/typescript-eslint/typescript-eslint/issues/12518) and [typed linting](https://typescript-eslint.io/getting-started/typed-linting)
+- [YAML extension by Red Hat](https://github.com/redhat-developer/vscode-yaml): `yaml.customTags`
+- Home Assistant: [YAML syntax](https://www.home-assistant.io/docs/configuration/yaml/), [splitting the configuration](https://www.home-assistant.io/docs/configuration/splitting_configuration/) and [blueprint inputs](https://www.home-assistant.io/docs/blueprint/schema/)
+- ESPHome: [configuration types](https://esphome.io/guides/configuration-types/)
+- [Prettier extension](https://github.com/prettier/prettier-vscode), [ESLint extension](https://github.com/microsoft/vscode-eslint), [eslint-config-prettier](https://github.com/prettier/eslint-config-prettier), [ESLint TypeScript config files](https://eslint.org/docs/latest/use/configure/configuration-files)
+- mise: [installing from apt](https://mise.jdx.dev/installing-mise.html), [shell activation](https://mise.jdx.dev/shell-setup.html), [Node.js and `.node-version`](https://mise.jdx.dev/lang/node.html)
+- [Node.js release schedule](https://github.com/nodejs/Release)

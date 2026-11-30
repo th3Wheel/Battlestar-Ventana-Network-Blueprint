@@ -1,0 +1,23 @@
+{
+  // For repos that mix Python and TypeScript: drop into the project as
+  // .vscode/extensions.json. In a WSL window, VS Code offers to install these
+  // in WSL. Python-only repos keep the WSL Python guide's list; TypeScript-only
+  // repos use starter-ts/.vscode/extensions.json.
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "TypeScriptTeam.native-preview",
+    "ms-python.python",
+    "ms-python.debugpy",
+    "ms-python.vscode-python-envs",
+    "charliermarsh.ruff",
+    "astral-sh.ty",
+  ],
+  "unwantedRecommendations": [
+    "ms-python.pylint",
+    "ms-python.flake8",
+    "ms-python.black-formatter",
+    "ms-python.isort",
+    "ms-python.mypy-type-checker",
+  ],
+}
