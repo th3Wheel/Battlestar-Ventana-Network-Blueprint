@@ -50,6 +50,6 @@
     "@go-task/cli@3.50.0": true
   },
   "overrides": {
-    "basic-ftp": "6.2.1"
+    "basic-ftp": "6.2.6"
   }
 }
