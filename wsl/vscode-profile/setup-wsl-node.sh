@@ -22,6 +22,7 @@ mise use --global node@26
 
 # Put mise's Node.js on PATH in new Bash shells. The Battlestar Ventana
 # .bashrc template already does this; the line is only added if missing.
+# shellcheck disable=SC2016 # the line is written to .bashrc as is, to expand there
 activation='eval "$(mise activate bash)"'
 if ! grep -q 'mise activate bash' "$HOME/.bashrc" 2>/dev/null; then
   printf '%s\n' "$activation" >>"$HOME/.bashrc"

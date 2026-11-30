@@ -30,7 +30,7 @@ foreach ($id in $extensions) {
 }
 
 if ($failed.Count -eq 0) {
-    Write-Host "All $($extensions.Count) extensions installed."
+    Write-Output "All $($extensions.Count) extensions installed."
 } else {
     Write-Warning "These failed: $($failed -join ', ')"
     exit 1

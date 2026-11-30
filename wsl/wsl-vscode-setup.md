@@ -1,4 +1,4 @@
-﻿# WSL + VS Code Setup Guide
+# WSL + Visual Studio Code Setup Guide
 
 ## Canonical `.wslconfig` (Tuned for Your Hardware)
 
@@ -34,7 +34,7 @@
     options="metadata,umask=22,fmask=11"
 ```
 
-## VS Code + WSL Architecture Diagram (Mermaid)
+## Visual Studio Code + WSL Architecture Diagram (Mermaid)
 
 ```mermaid
 
@@ -133,4 +133,4 @@ starts.
 
 For the shared settings and extension list (ESLint and Prettier together,
 TypeScript 7, Prettier for Home Assistant YAML) and Node.js through mise, follow
-[One VS Code profile for Windows and WSL](vscode-profile/README.md).
+[One Visual Studio Code profile for Windows and WSL](vscode-profile/README.md).
