@@ -20,13 +20,20 @@ fi
 # Default Node.js for anywhere without a version file.
 mise use --global node@26
 
-# Put mise's Node.js on PATH in new Bash shells. The Battlestar Ventana
-# .bashrc template already does this; the line is only added if missing.
-# shellcheck disable=SC2016 # the line is written to .bashrc as is, to expand there
-activation='eval "$(mise activate bash)"'
-if ! grep -q 'mise activate bash' "$HOME/.bashrc" 2>/dev/null; then
-  printf '%s\n' "$activation" >>"$HOME/.bashrc"
+# Put mise's Node.js on PATH in new shells: always for Bash, and for Zsh when
+# ~/.zshrc exists or Zsh is the login shell. The Battlestar Ventana .bashrc and
+# .zshrc templates already do this; each line is only added if missing.
+# shellcheck disable=SC2016 # the lines are written to the rc files as is, to expand there
+add_activation() {
+  local rc="$1" shell="$2"
+  if ! grep -q "mise activate $shell" "$rc" 2>/dev/null; then
+    printf 'eval "$(mise activate %s)"\n' "$shell" >>"$rc"
+  fi
+}
+add_activation "$HOME/.bashrc" bash
+if [ -f "$HOME/.zshrc" ] || [ "${SHELL##*/}" = zsh ]; then
+  add_activation "$HOME/.zshrc" zsh
 fi
 
 mise exec -- node --version
-echo "Done. Open a new terminal (or run: source ~/.bashrc) to use node and npm."
+echo "Done. Open a new terminal (or source your ~/.bashrc or ~/.zshrc) to use node and npm."

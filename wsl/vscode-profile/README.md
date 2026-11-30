@@ -88,8 +88,8 @@ bash ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/setup-wsl-node.sh
 
 Use the path of your own clone.
 The script installs [mise](https://mise.jdx.dev/) from its apt repository (through `extrepo`, as mise documents for Debian 11+ and Ubuntu 22.04+), installs Node.js 26 LTS as the default, and turns on mise's reading of `.node-version` and `.nvmrc` files, so each project gets its own Node version when you `cd` into it.
-It adds `eval "$(mise activate bash)"` to `~/.bashrc` if it isn't there.
-The repo's dotfile templates for Bash and Zsh activate mise too, so redeploying dotfiles keeps it.
+It adds `eval "$(mise activate bash)"` to `~/.bashrc` if it isn't there, and the Zsh line to `~/.zshrc` when that file exists or Zsh is your login shell.
+The repository's dotfile templates for Bash and Zsh activate mise too, so redeploying dotfiles keeps it.
 It's safe to run again.
 
 ### 2.2 Connect once and check the extensions
