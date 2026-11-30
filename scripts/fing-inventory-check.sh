@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
-# Cross-references Fing Local API device data against docs/device-inventory.md
-# and writes dated JSON snapshots to baseline/fing-snapshots/ for change tracking.
+# Cross-references Fing Local API device data against the device inventory's MAC addresses
+# and writes dated JSON snapshots for change tracking.
+#
+# Real MAC addresses never live in this public repository. They come from a "shadow file":
+# a private copy of docs/device-inventory.shadow.example.md with real values, kept outside the
+# repo. Fing snapshots hold every device's MAC too, so they are written outside the repo as well.
 #
 # Usage:
 #   export FING_API_KEY=<key>   # from Fing Desktop → Settings → Local API
 #   ./scripts/fing-inventory-check.sh
 #
-# Or add FING_API_KEY=<key> to a .env file at the repo root (keep .env gitignored).
+# Settings, read from the environment or from a .env file at the repo root (.env is gitignored;
+# FING_ENV_FILE points somewhere else). Values may be quoted and may start with ~/ or $HOME/:
+#   FING_API_KEY             required
+#   DEVICE_INVENTORY_SHADOW  shadow file path; default ~/.config/battlestar-ventana/device-inventory.local.md
+#   FING_SNAPSHOTS_DIR       snapshot folder; default ~/.local/state/battlestar-ventana/fing-snapshots
+#   FING_BASE_URL            default http://localhost:49090/1
+#
+# The check refuses a shadow file or snapshot folder that git tracks, or that sits inside this
+# repository without being ignored by git, so real data can't be committed by accident.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 readonly REPO_ROOT
-readonly INVENTORY="$REPO_ROOT/docs/device-inventory.md"
-readonly SNAPSHOTS_DIR="$REPO_ROOT/baseline/fing-snapshots"
-readonly FING_BASE_URL="${FING_BASE_URL:-http://localhost:49090/1}"
 
 TODAY="$(date -u +%Y-%m-%d)"
 readonly TODAY
@@ -28,15 +37,94 @@ for cmd in curl jq; do
     }
 done
 
-# --- Resolve API key ---
-FING_API_KEY="${FING_API_KEY:-}"
-if [[ -z "$FING_API_KEY" && -f "$REPO_ROOT/.env" ]]; then
-    FING_API_KEY="$(grep -E '^FING_API_KEY=' "$REPO_ROOT/.env" 2>/dev/null | cut -d= -f2- || true)"
-fi
+readonly ENV_FILE="${FING_ENV_FILE:-$REPO_ROOT/.env}"
+
+# Prints the value of setting $1 from the environment, else from $ENV_FILE, else "".
+# One pair of matching surrounding quotes is removed from a value read from the file.
+setting() {
+    local name="$1" value=""
+    if [[ -n "${!name:-}" ]]; then
+        value="${!name}"
+    elif [[ -f "$ENV_FILE" ]]; then
+        value="$(grep -E "^${name}=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
+        if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then
+            value="${BASH_REMATCH[1]}"
+        fi
+    fi
+    printf '%s\n' "$value"
+}
+
+# Expands a leading "~/" or "$HOME/" and makes the path absolute, without requiring it to exist.
+abs_path() {
+    local path="$1"
+    # shellcheck disable=SC2088,SC2016 # a literal "~/" or "$HOME/" from .env is expanded by hand.
+    case "$path" in
+        "~/"*) path="$HOME/${path#"~/"}" ;;
+        '$HOME/'*) path="$HOME/${path#'$HOME/'}" ;;
+    esac
+    [[ "$path" == /* ]] || path="$PWD/$path"
+    printf '%s\n' "$path"
+}
+
+# Exits with an error when $1 (a file or folder) is tracked by git, or sits inside this
+# repository and is not ignored by git. $2 names it in the message.
+refuse_if_committable() {
+    local path="$1" what="$2" dir
+    dir="$path"
+    [[ -d "$dir" ]] || dir="$(dirname "$path")"
+    while [[ ! -d "$dir" ]]; do dir="$(dirname "$dir")"; done
+    dir="$(cd "$dir" && pwd -P)"
+    case "$dir/" in
+        "$(cd "$REPO_ROOT" && pwd -P)/"*) ;;
+        *) return 0 ;; # outside this repository
+    esac
+    if [[ -n "$(git -C "$REPO_ROOT" ls-files -- "$path" 2>/dev/null)" ]]; then
+        echo "ERROR: the $what ($path) is tracked by git. Real data must not be committed;" >&2
+        echo "       move it outside the repository and set the path in your environment." >&2
+        exit 1
+    fi
+    if ! git -C "$REPO_ROOT" check-ignore -q -- "$path" 2>/dev/null; then
+        echo "ERROR: the $what ($path) is inside the repository and not ignored by git," >&2
+        echo "       so it could be committed. Move it outside the repository." >&2
+        exit 1
+    fi
+}
+
+# --- Resolve settings ---
+FING_API_KEY="$(setting FING_API_KEY)"
 [[ -z "$FING_API_KEY" ]] && {
     echo "ERROR: FING_API_KEY not set. Export it or add FING_API_KEY=<key> to .env" >&2
     exit 1
 }
+FING_BASE_URL="$(setting FING_BASE_URL)"
+readonly FING_BASE_URL="${FING_BASE_URL:-http://localhost:49090/1}"
+
+SHADOW="$(setting DEVICE_INVENTORY_SHADOW)"
+SHADOW="$(abs_path "${SHADOW:-$HOME/.config/battlestar-ventana/device-inventory.local.md}")"
+readonly SHADOW
+SNAPSHOTS_DIR="$(setting FING_SNAPSHOTS_DIR)"
+SNAPSHOTS_DIR="$(abs_path "${SNAPSHOTS_DIR:-$HOME/.local/state/battlestar-ventana/fing-snapshots}")"
+readonly SNAPSHOTS_DIR
+
+refuse_if_committable "$SHADOW" "device inventory shadow file"
+refuse_if_committable "$SNAPSHOTS_DIR" "Fing snapshot folder"
+[[ -f "$SHADOW" ]] || {
+    echo "ERROR: no device inventory shadow file at $SHADOW." >&2
+    echo "       Copy docs/device-inventory.shadow.example.md there and fill in your real MACs," >&2
+    echo "       or set DEVICE_INVENTORY_SHADOW to where yours is." >&2
+    exit 1
+}
+
+# --- Read MACs from the shadow file ---
+# scripts/lib/inventory-macs.awk finds the "MAC Address" column by its header and prints
+# "MAC<TAB>Device Name" per row with a MAC. It exits non-zero if the column is missing, a MAC
+# cell isn't a MAC or a MAC is listed twice, so a table change can't silently turn every Fing
+# device into [NEW]. This runs before Fing is called, so a bad shadow file fails fast.
+INV_ROWS="$(awk -f "$SCRIPT_DIR/lib/inventory-macs.awk" "$SHADOW")" || {
+    echo "ERROR: could not read MAC addresses from $SHADOW" >&2
+    exit 1
+}
+INV_MACS="$(cut -f1 <<< "$INV_ROWS" | sort -u)"
 
 # --- Fetch devices from Fing ---
 echo "Fetching from Fing Local API..."
@@ -46,8 +134,9 @@ FING_RESPONSE="$(curl --silent --fail --max-time 10 \
     exit 1
 }
 
-# Save dated snapshot for change tracking history
+# Save dated snapshot for change tracking history (outside the repo: it holds real MACs)
 mkdir -p "$SNAPSHOTS_DIR"
+chmod 700 "$SNAPSHOTS_DIR"
 readonly SNAPSHOT_FILE="$SNAPSHOTS_DIR/fing-$TODAY.json"
 echo "$FING_RESPONSE" > "$SNAPSHOT_FILE"
 echo "Snapshot: $SNAPSHOT_FILE"
@@ -77,23 +166,12 @@ if [[ -n "$BAD_FING_MACS" ]]; then
     echo "  ${BAD_FING_MACS//$'\n'/$'\n'  }" >&2
 fi
 
-# --- Extract MACs from device-inventory.md ---
-# scripts/lib/inventory-macs.awk finds the "MAC Address" column by its header and prints
-# "MAC<TAB>Device Name" per row with a MAC. It exits non-zero if the column is missing, a MAC
-# cell isn't a MAC or a MAC is listed twice, so a table change can't silently turn every Fing
-# device into [NEW].
-INV_ROWS="$(awk -f "$SCRIPT_DIR/lib/inventory-macs.awk" "$INVENTORY")" || {
-    echo "ERROR: could not read MAC addresses from $INVENTORY" >&2
-    exit 1
-}
-INV_MACS="$(cut -f1 <<< "$INV_ROWS" | sort -u)"
-
 FING_COUNT="$(grep -c . <<< "${FING_MACS:-}" || true)"
 INV_COUNT="$(grep -c . <<< "${INV_MACS:-}" || true)"
 echo "Fing devices with a MAC: $FING_COUNT"
 echo "Inventory rows with a MAC: $INV_COUNT"
 if [[ "$INV_COUNT" -eq 0 ]]; then
-    echo "WARNING: no MAC addresses in $INVENTORY yet, so every Fing device will show as [NEW]." >&2
+    echo "WARNING: no MAC addresses in $SHADOW yet, so every Fing device will show as [NEW]." >&2
 fi
 if [[ "$FING_COUNT" -eq 0 ]]; then
     echo "WARNING: Fing returned no devices with a MAC address; check the Fing response in $SNAPSHOT_FILE." >&2
@@ -101,7 +179,7 @@ fi
 
 # --- Cross-reference ---
 echo ""
-echo "Cross-reference: Fing devices vs. device-inventory.md"
+echo "Cross-reference: Fing devices vs. the device inventory shadow file"
 echo "------------------------------------------------------"
 
 NEW_MACS="$(comm -23 \

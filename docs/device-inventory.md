@@ -6,17 +6,20 @@ Canonical physical hypervisor assignments are maintained in `docs/physical-hosts
 
 A comprehensive inventory of network hardware and devices deployed in the Battlestar Ventana network.
 
-| Device Name     | Type         | Location           | Current IP address | MAC Address | Asset ID  | Notes                        |
-| --------------- | ------------ | ------------------ | ------------------ | ----------- | --------- | ---------------------------- |
-| Core-Switch-01  | Core Switch  | Data Center Rack 1 | 10.0.0.1           |             | CSW123456 | Redundant power, 48 ports    |
-| Edge-Router-01  | Router       | MDF                | 10.0.1.1           |             | ER987654  | ISP uplink, BGP enabled      |
-| Access-Point-01 | WiFi AP      | Floor 2, Room 201  | 10.0.2.10          |             | AP112233  | 802.11ax, ceiling mounted    |
-| Firewall-01     | Firewall     | Data Center Rack 2 | 10.0.0.254         |             | FW445566  | HA pair, VPN termination     |
-| Server-01       | Application  | Data Center Rack 3 | 10.0.3.5           |             | SV778899  | Ubuntu 22.04, DHCP/static IP |
-| NAS-01          | Storage      | Data Center Rack 4 | 10.0.4.20          |             | NAS556677 | RAID 10, 20TB usable         |
-| VoIP-Gateway-01 | VoIP Gateway | MDF                | 10.0.5.15          |             | VG334455  | SIP trunk, PoE powered       |
-| Printer-01      | Printer      | Floor 1, Room 101  | 10.0.6.30          |             | PR998877  | Color, networked             |
+| Device Name     | Type         | Location           | Current IP address | Asset ID  | Notes                        |
+| --------------- | ------------ | ------------------ | ------------------ | --------- | ---------------------------- |
+| Core-Switch-01  | Core Switch  | Data Center Rack 1 | 10.0.0.1           | CSW123456 | Redundant power, 48 ports    |
+| Edge-Router-01  | Router       | MDF                | 10.0.1.1           | ER987654  | ISP uplink, BGP enabled      |
+| Access-Point-01 | WiFi AP      | Floor 2, Room 201  | 10.0.2.10          | AP112233  | 802.11ax, ceiling mounted    |
+| Firewall-01     | Firewall     | Data Center Rack 2 | 10.0.0.254         | FW445566  | HA pair, VPN termination     |
+| Server-01       | Application  | Data Center Rack 3 | 10.0.3.5           | SV778899  | Ubuntu 22.04, DHCP/static IP |
+| NAS-01          | Storage      | Data Center Rack 4 | 10.0.4.20          | NAS556677 | RAID 10, 20TB usable         |
+| VoIP-Gateway-01 | VoIP Gateway | MDF                | 10.0.5.15          | VG334455  | SIP trunk, PoE powered       |
+| Printer-01      | Printer      | Floor 1, Room 101  | 10.0.6.30          | PR998877  | Color, networked             |
 
 > **NOTE:** Update this table as devices are added, removed, or relocated. Include additional columns as needed for asset tags, warranty status, or assigned users.
 >
-> The `MAC Address` column feeds `task fing:inventory-check` (`scripts/fing-inventory-check.sh`), which finds it by its header name and matches it against Fing's device list. Write MACs colon-separated (`AA:BB:CC:DD:EE:FF`). Leave the cell blank for rows without a known MAC; blank rows are skipped.
+> MAC addresses and real device names are deliberately **not** kept in this public repository.
+>
+> `task fing:inventory-check` reads them from a shadow file that stays off GitHub: a copy of [`device-inventory.shadow.example.md`](device-inventory.shadow.example.md) with real values.
+> Keep it outside the repository at `~/.config/battlestar-ventana/device-inventory.local.md`, or wherever `DEVICE_INVENTORY_SHADOW` points.

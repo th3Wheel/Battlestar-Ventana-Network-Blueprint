@@ -1,12 +1,20 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const inventoryPath = fileURLToPath(new URL('../docs/device-inventory.md', import.meta.url));
+const shadowExamplePath = fileURLToPath(new URL('../docs/device-inventory.shadow.example.md', import.meta.url));
 const macParserPath = fileURLToPath(new URL('../scripts/lib/inventory-macs.awk', import.meta.url));
+const checkScriptPath = fileURLToPath(new URL('../scripts/fing-inventory-check.sh', import.meta.url));
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-const MAC_PATTERN = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i;
+// Anything shaped like a MAC address, with ":", "-" or "." separators.
+const ANY_MAC = /\b(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}\b|\b(?:[0-9A-F]{4}\.){2}[0-9A-F]{4}\b/gi;
+// RFC 7042 documentation range for EUI-48: 00:00:5E:00:53:00 to 00:00:5E:00:53:FF.
+const DOCUMENTATION_MAC = /^00:00:5E:00:53:[0-9A-F]{2}$/i;
 
 const readRows = (markdown: string): string[][] =>
   markdown
@@ -23,38 +31,113 @@ const readRows = (markdown: string): string[][] =>
 const parseMacs = (markdown: string) => spawnSync('awk', ['-f', macParserPath], { input: markdown, encoding: 'utf8' });
 
 describe('device inventory table', () => {
-  it('uses the same supported columns for every row', () => {
+  it('uses the same supported columns for every row, with no MAC column', () => {
     const rows = readRows(readFileSync(inventoryPath, 'utf8'));
 
-    expect(rows[0]).toEqual([
-      'Device Name',
-      'Type',
-      'Location',
-      'Current IP address',
-      'MAC Address',
-      'Asset ID',
-      'Notes',
-    ]);
+    expect(rows[0]).toEqual(['Device Name', 'Type', 'Location', 'Current IP address', 'Asset ID', 'Notes']);
     expect(rows.every((row) => row.length === rows[0].length)).toBe(true);
     expect(rows[1].every((cell) => /^-+$/.test(cell))).toBe(true);
   });
 
-  it('holds only blank cells or colon-separated MACs in the MAC Address column', () => {
-    const rows = readRows(readFileSync(inventoryPath, 'utf8'));
-    const macColumn = rows[0].indexOf('MAC Address');
-
-    const badCells = rows
-      .slice(2)
-      .map((row) => row[macColumn])
-      .filter((cell) => cell !== '' && !MAC_PATTERN.test(cell));
-    expect(badCells).toEqual([]);
+  it('holds no MAC addresses anywhere, because this repository is public', () => {
+    expect(readFileSync(inventoryPath, 'utf8').match(ANY_MAC)).toBeNull();
   });
+});
 
+describe('device inventory shadow file template', () => {
   it('can be read by the Fing check parser', () => {
-    const result = parseMacs(readFileSync(inventoryPath, 'utf8'));
+    const result = parseMacs(readFileSync(shadowExamplePath, 'utf8'));
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe('');
+    expect(result.stdout).not.toBe('');
+  });
+
+  it('uses only documentation-range MACs, never real ones', () => {
+    const macs = readFileSync(shadowExamplePath, 'utf8').match(ANY_MAC) ?? [];
+
+    expect(macs.length).toBeGreaterThan(0);
+    expect(macs.filter((mac) => !DOCUMENTATION_MAC.test(mac))).toEqual([]);
+  });
+
+  it('uses only the placeholder device names from the public table', () => {
+    const publicNames = new Set(
+      readRows(readFileSync(inventoryPath, 'utf8'))
+        .slice(2)
+        .map((row) => row[0])
+    );
+    const templateNames = readRows(readFileSync(shadowExamplePath, 'utf8'))
+      .slice(2)
+      .map((row) => row[0]);
+
+    expect(templateNames.filter((name) => !publicNames.has(name))).toEqual([]);
+  });
+});
+
+describe('Fing check shadow file guard', () => {
+  // Runs the check with a dummy key and with the repo's own .env switched off, so a developer's
+  // real settings can't change the result. Every case below must stop before Fing is called,
+  // so no network access is needed.
+  const runCheck = (env: Record<string, string>) =>
+    spawnSync('bash', [checkScriptPath], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH ?? '',
+        HOME: mkdtempSync(join(tmpdir(), 'fing-home-')),
+        FING_API_KEY: 'dummy',
+        FING_BASE_URL: 'http://127.0.0.1:9/1',
+        FING_ENV_FILE: '/dev/null',
+        ...env,
+      },
+    });
+
+  it('refuses a shadow file that git tracks', () => {
+    const result = runCheck({ DEVICE_INVENTORY_SHADOW: shadowExamplePath });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('tracked by git');
+  });
+
+  it('refuses a shadow file inside the repository that git does not ignore', () => {
+    const result = runCheck({ DEVICE_INVENTORY_SHADOW: join(repoRoot, 'docs', 'my-real-macs.md') });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not ignored by git');
+  });
+
+  it('refuses a snapshot folder inside the repository that git does not ignore', () => {
+    const result = runCheck({ FING_SNAPSHOTS_DIR: join(repoRoot, 'baseline', 'fing-snapshots') });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Fing snapshot folder');
+  });
+
+  it('accepts a shadow file inside the repository when git ignores it', () => {
+    const result = runCheck({ DEVICE_INVENTORY_SHADOW: join(repoRoot, 'docs', 'device-inventory.local.md') });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('no device inventory shadow file');
+    expect(result.stderr).not.toContain('could be committed');
+  });
+
+  it('reads a quoted path from the env file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fing-env-'));
+    const envFile = join(dir, '.env');
+    const shadow = join(dir, 'missing-shadow.local.md');
+    writeFileSync(envFile, `DEVICE_INVENTORY_SHADOW="${shadow}"\n`);
+
+    const result = runCheck({ FING_ENV_FILE: envFile });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`no device inventory shadow file at ${shadow}.`);
+  });
+
+  it('explains how to create the shadow file when it is missing', () => {
+    const result = runCheck({});
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('device-inventory.shadow.example.md');
   });
 });
 

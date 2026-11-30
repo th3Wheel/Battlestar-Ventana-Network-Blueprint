@@ -1,6 +1,8 @@
-# Prints "MAC<TAB>Device Name" for every row of docs/device-inventory.md that has a MAC address.
+# Prints "MAC<TAB>Device Name" for every row of the device inventory shadow file that has a
+# MAC address. The shadow file holds the real MACs and is kept out of git; its committed template
+# is docs/device-inventory.shadow.example.md.
 #
-# Run with: awk -f scripts/lib/inventory-macs.awk docs/device-inventory.md
+# Run with: awk -f scripts/lib/inventory-macs.awk ~/.config/battlestar-ventana/device-inventory.local.md
 #
 # The MAC column is found by its header, "MAC Address", so columns can be added or moved
 # without breaking the Fing check. MACs are printed as uppercase colon-separated pairs

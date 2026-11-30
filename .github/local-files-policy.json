@@ -20,7 +20,11 @@
     { "pattern": "**/*.tfstate", "reason": "Terraform state holds secrets and is per-environment." },
     { "pattern": "**/*.tfstate.*", "reason": "Terraform state backups." },
     { "pattern": "**/kubeconfig", "reason": "Cluster credentials." },
-    { "pattern": "**/.netrc", "reason": "Stored credentials." }
+    { "pattern": "**/.netrc", "reason": "Stored credentials." },
+    {
+      "pattern": "baseline/fing-snapshots/**",
+      "reason": "Fing snapshots hold every device's real MAC address and name; scripts/fing-inventory-check.sh now writes them outside the repository."
+    }
   ],
   "allowed": [{ "path": "**/.env.example", "reason": "Template with placeholder values only." }]
 }
