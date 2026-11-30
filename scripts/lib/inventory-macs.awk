@@ -55,7 +55,9 @@ done { next }
 
 !seen_header {
     seen_header = 1
-    for (i = 2; i < NF; i++) {
+    # i <= NF reads the last header cell when the line has no trailing pipe; with one, the
+    # last field is empty and matches nothing.
+    for (i = 2; i <= NF; i++) {
         h = trim($i)
         if (h == "Device Name") name_col = i
         if (h == "MAC Address") mac_col = i

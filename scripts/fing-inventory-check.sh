@@ -24,7 +24,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-readonly REPO_ROOT
+REPO_ROOT_PHYSICAL="$(cd -P "$REPO_ROOT" && pwd -P)"
+readonly REPO_ROOT REPO_ROOT_PHYSICAL
 
 TODAY="$(date -u +%Y-%m-%d)"
 readonly TODAY
@@ -90,35 +91,64 @@ normalize_path() {
     printf '/%s\n' "${kept[*]-}"
 }
 
-# Exits with an error when $1 (a file or folder) is tracked by git, or sits inside this
-# repository and is not ignored by git. $2 names it in the message. Symlinks are followed, so a
-# path outside the repository that links to a file inside it is checked as that file.
+# Prints the physical path of the absolute path $1: every symlink on the way, the last part
+# included, is followed with plain readlink (no GNU -f, so it works on macOS too). Parts that
+# don't exist yet are kept as written. Fails when a link can't be read, or after 40 links (a loop).
+# $2 counts the links followed so far.
+resolve_path() {
+    local path links="${2:-0}" parent base target
+    path="$(normalize_path "$1")"
+    [[ "$path" == / ]] && { echo /; return 0; }
+    parent="$(resolve_path "$(dirname "$path")" "$links")" || return 1
+    base="$(basename "$path")"
+    path="${parent%/}/$base"
+    if [[ -L "$path" ]]; then
+        ((links < 40)) || return 1
+        target="$(readlink -- "$path")" || return 1
+        [[ "$target" == /* ]] || target="${parent%/}/$target"
+        resolve_path "$target" "$((links + 1))"
+        return
+    fi
+    echo "$path"
+}
+
+# Exits with an error when $1 (an absolute file or folder path) is tracked by git, or sits
+# inside this repository and is not ignored by git. $2 names it in the message. The path is
+# checked as written first, then with every symlink followed, so a link in either direction
+# (into the repository, or out of it from a folder inside it) can't get past the check. If the
+# symlinks can't be followed, the check fails rather than letting the path through.
 refuse_if_committable() {
     local path="$1" what="$2" resolved
-    resolved="$(readlink -f -- "$path" 2>/dev/null || true)"
     check_committable "$path" "$path" "$what"
-    if [[ -n "$resolved" && "$resolved" != "$path" ]]; then
+    resolved="$(resolve_path "$path")" || {
+        echo "ERROR: could not follow the symlinks in the $what path ($path)." >&2
+        exit 1
+    }
+    if [[ "$resolved" != "$path" ]]; then
         check_committable "$resolved" "$path" "$what"
     fi
 }
 
-# Runs the git checks for refuse_if_committable on one path ($1), naming $2 in messages.
+# Runs the git checks for refuse_if_committable on one path ($1), naming $2 in messages. Whether
+# $1 is inside the repository is decided from the path text alone, without following symlinks.
 check_committable() {
-    local path="$1" shown="$2" what="$3" dir
-    dir="$path"
-    [[ -d "$dir" ]] || dir="$(dirname "$path")"
-    while [[ ! -d "$dir" ]]; do dir="$(dirname "$dir")"; done
-    dir="$(cd "$dir" && pwd -P)"
-    case "$dir/" in
-        "$(cd "$REPO_ROOT" && pwd -P)/"*) ;;
+    local path="$1" shown="$2" what="$3" root rel=""
+    case "$path/" in
+        "$REPO_ROOT/"*) root="$REPO_ROOT" ;;
+        "$REPO_ROOT_PHYSICAL/"*) root="$REPO_ROOT_PHYSICAL" ;;
         *) return 0 ;; # outside this repository
     esac
-    if [[ -n "$(git -C "$REPO_ROOT" ls-files -- "$path" 2>/dev/null)" ]]; then
+    # Relative to the repository root, so git sees the path as written ("." for the root).
+    rel="${path#"$root"}"
+    rel="${rel#/}"
+    rel="${rel:-.}"
+    # A path that runs through a symlinked folder makes git fail, which counts as not ignored.
+    if [[ -n "$(git -C "$REPO_ROOT" --literal-pathspecs ls-files -- "$rel" 2>/dev/null)" ]]; then
         echo "ERROR: the $what ($shown) is tracked by git. Real data must not be committed;" >&2
         echo "       move it outside the repository and set the path in your environment." >&2
         exit 1
     fi
-    if ! git -C "$REPO_ROOT" check-ignore -q -- "$path" 2>/dev/null; then
+    if ! git -C "$REPO_ROOT" check-ignore -q -- "$rel" 2>/dev/null; then
         echo "ERROR: the $what ($shown) is inside the repository and not ignored by git," >&2
         echo "       so it could be committed. Move it outside the repository." >&2
         exit 1
@@ -182,9 +212,11 @@ if [[ ! -d "$SNAPSHOTS_DIR" ]]; then
     mkdir -p "$SNAPSHOTS_DIR"
     chmod 700 "$SNAPSHOTS_DIR"
 fi
-# Check again now that the folder exists, so every symlink on the way is resolved.
-refuse_if_committable "$(cd "$SNAPSHOTS_DIR" && pwd -P)" "Fing snapshot folder"
+# Check again now that the folder exists, and check the file itself, so neither the folder nor
+# an existing fing-<date>.json can be a symlink into the repository or a tracked file.
+refuse_if_committable "$SNAPSHOTS_DIR" "Fing snapshot folder"
 readonly SNAPSHOT_FILE="$SNAPSHOTS_DIR/fing-$TODAY.json"
+refuse_if_committable "$SNAPSHOT_FILE" "Fing snapshot file"
 echo "$FING_RESPONSE" > "$SNAPSHOT_FILE"
 echo "Snapshot: $SNAPSHOT_FILE"
 
@@ -211,6 +243,16 @@ BAD_FING_MACS="$(jq -r "$JQ_MAC_DEFS"'
 if [[ -n "$BAD_FING_MACS" ]]; then
     echo "WARNING: Fing returned values that aren't MAC addresses; they are left out:" >&2
     echo "  ${BAD_FING_MACS//$'\n'/$'\n'  }" >&2
+fi
+# A device with no MAC at all can't be matched either, so it is named rather than dropped.
+NO_MAC_DEVICES="$(jq -r "$JQ_MAC_DEFS"'
+    (.devices // .) | .[] | select(raw_mac == "")
+    | [(.name // .hostname // "unnamed device"), ((.ip // []) | if type == "array" then join(", ") else tostring end)]
+    | map(tostring | select(. != "")) | join(" ")
+' <<< "$FING_RESPONSE")"
+if [[ -n "$NO_MAC_DEVICES" ]]; then
+    echo "WARNING: Fing returned devices with no MAC address; they can't be checked:" >&2
+    echo "  ${NO_MAC_DEVICES//$'\n'/$'\n'  }" >&2
 fi
 
 FING_COUNT="$(grep -c . <<< "${FING_MACS:-}" || true)"

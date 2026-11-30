@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -210,6 +210,71 @@ describe('Fing check shadow file guard', () => {
     expect(result.stderr).toContain('Could not reach Fing API');
   });
 
+  // A stand-in for curl that prints this Fing response, so the check runs to the end offline.
+  const fakeFing = (response: unknown) => {
+    const bin = mkdtempSync(join(tmpdir(), 'fing-bin-'));
+    const body = join(bin, 'response.json');
+    writeFileSync(body, JSON.stringify(response));
+    writeFileSync(join(bin, 'curl'), `#!/usr/bin/env bash\ncat '${body}'\n`, { mode: 0o755 });
+    return `${bin}:${process.env.PATH ?? ''}`;
+  };
+  const privateShadow = () => {
+    const shadow = join(mkdtempSync(join(tmpdir(), 'fing-shadow-')), 'device-inventory.local.md');
+    writeFileSync(shadow, readFileSync(shadowExamplePath, 'utf8'));
+    return shadow;
+  };
+
+  it("refuses a snapshot file that links into the repository, and doesn't write through it", () => {
+    const snapshots = mkdtempSync(join(tmpdir(), 'fing-snaps-'));
+    const target = join(repoRoot, 'docs', 'linked-snapshot-test.json');
+    const today = new Date().toISOString().slice(0, 10);
+    symlinkSync(target, join(snapshots, `fing-${today}.json`));
+
+    const result = runCheck({
+      DEVICE_INVENTORY_SHADOW: privateShadow(),
+      FING_SNAPSHOTS_DIR: snapshots,
+      PATH: fakeFing({ devices: [] }),
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Fing snapshot file');
+    expect(result.stderr).toContain('not ignored by git');
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it('refuses a snapshot folder inside the repository that links out of it', () => {
+    const link = join(repoRoot, 'docs', 'fing-snapshots-link-test');
+    symlinkSync(mkdtempSync(join(tmpdir(), 'fing-snaps-')), link);
+    try {
+      const result = runCheck({ FING_SNAPSHOTS_DIR: link });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Fing snapshot folder');
+      expect(result.stderr).toContain('not ignored by git');
+    } finally {
+      rmSync(link);
+    }
+  });
+
+  it('names Fing devices that have no MAC address instead of dropping them', () => {
+    const result = runCheck({
+      DEVICE_INVENTORY_SHADOW: privateShadow(),
+      FING_SNAPSHOTS_DIR: mkdtempSync(join(tmpdir(), 'fing-snaps-')),
+      PATH: fakeFing({
+        devices: [
+          { name: 'Printer-01', ip: ['192.0.2.10'], hwAddress: '' },
+          { name: 'Server-01', hwAddress: '00:00:5E:00:53:05' },
+          { name: 'Mystery-01', mac: 'not-a-mac' },
+        ],
+      }),
+    });
+
+    expect(result.stderr).toContain('devices with no MAC address');
+    expect(result.stderr).toContain('Printer-01 192.0.2.10');
+    expect(result.stderr).toContain("values that aren't MAC addresses");
+    expect(result.stderr).toContain('not-a-mac');
+  });
+
   it('explains how to create the shadow file when it is missing', () => {
     const result = runCheck({});
 
@@ -307,6 +372,15 @@ describe('inventory MAC parser', () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe('');
     expect(result.stdout).toBe('AA:BB:CC:DD:EE:01\tSwitch-01\n');
+  });
+
+  it('finds the MAC column when the header row has no trailing pipe', () => {
+    const table = ['| Device Name | MAC Address', '|---|---|', '| Switch-01 | 00:00:5e:00:53:01 |'].join('\n');
+
+    const result = parseMacs(table);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('00:00:5E:00:53:01\tSwitch-01\n');
   });
 
   it('fails loudly on a MAC cell that is not a MAC', () => {
