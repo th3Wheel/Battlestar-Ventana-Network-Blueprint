@@ -33,3 +33,4 @@ debug.log
 **/*.tfstate.*
 **/kubeconfig
 **/.netrc
+baseline/fing-snapshots/
