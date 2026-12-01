@@ -5,6 +5,7 @@
 Canonical physical hypervisor assignments are maintained in `docs/physical-hosts.md` and `ansible/inventory/hosts.yml`.
 
 A comprehensive inventory of network hardware and devices deployed in the Battlestar Ventana network.
+The supported inventory schema uses seven columns: `Device Name`, `Type`, `Location`, `Current IP address`, `MAC Address`, `Asset ID`, and `Notes`.
 
 | Device Name     | Type         | Location           | Current IP address | MAC Address       | Asset ID  | Notes                        |
 |-----------------|--------------|--------------------|--------------------|-------------------|-----------|------------------------------|
