@@ -21,6 +21,7 @@ describe('device inventory table', () => {
       'Type',
       'Location',
       'Current IP address',
+      'MAC Address',
       'Asset ID',
       'Notes',
     ]);

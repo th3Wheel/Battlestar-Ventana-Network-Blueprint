@@ -61,15 +61,64 @@ FING_MACS="$(jq -r '
     ascii_upcase
 ' <<< "$FING_RESPONSE" | sort -u)"
 
-# --- Extract MACs from device-inventory.md (MAC Address = column 9) ---
-# Skips header, separator rows, and placeholder prototype entries (10.0.x.x IPs)
-INV_MACS="$(awk -F'|' '
-    /^\|/ && !/Device Name/ && $9 !~ /^[[:space:]]*(-|MAC)/ {
-        mac = $9
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", mac)
-        if (mac != "") print toupper(mac)
+# --- Extract MACs + names from device-inventory.md by header label ---
+INV_ROWS="$(awk -F'|' '
+    function trim(s) {
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+        return s
     }
-' "$INVENTORY" | sort -u)"
+
+    /^\|/ {
+        is_separator = 1
+        for (i = 2; i < NF; i++) {
+            cell = trim($i)
+            if (cell !~ /^-+$/) {
+                is_separator = 0
+            }
+        }
+
+        if (mac_col == 0 || name_col == 0) {
+            for (i = 2; i < NF; i++) {
+                header = tolower(trim($i))
+                if (header == "mac address") mac_col = i
+                if (header == "device name") name_col = i
+            }
+            next
+        }
+
+        if (is_separator) next
+
+        mac = trim($mac_col)
+        name = trim($name_col)
+
+        if (mac == "" || tolower(mac) == "mac address" || mac ~ /^-+$/) next
+        print toupper(mac) "|" name
+    }
+
+    END {
+        if (mac_col == 0) {
+            print "ERROR: docs/device-inventory.md is missing required \"MAC Address\" column." > "/dev/stderr"
+            exit 2
+        }
+        if (name_col == 0) {
+            print "ERROR: docs/device-inventory.md is missing required \"Device Name\" column." > "/dev/stderr"
+            exit 2
+        }
+    }
+' "$INVENTORY")" || exit 1
+
+if [[ -z "$INV_ROWS" ]]; then
+    echo "ERROR: No MAC addresses found in $INVENTORY." >&2
+    exit 1
+fi
+
+declare -A INV_DEVICE_NAMES=()
+while IFS='|' read -r mac name; do
+    [[ -z "${mac:-}" ]] && continue
+    INV_DEVICE_NAMES["$mac"]="$name"
+done <<< "$INV_ROWS"
+
+INV_MACS="$(printf '%s\n' "${!INV_DEVICE_NAMES[@]}" | sort -u)"
 
 # --- Cross-reference ---
 echo ""
@@ -108,17 +157,7 @@ if [[ -n "$MISSING_MACS" ]]; then
     echo ""
     echo "[MISSING] In inventory but not seen by Fing (offline or removed?):"
     while IFS= read -r mac; do
-        name="$(awk -F'|' -v m="$mac" '
-            /^\|/ {
-                inv_mac = $9
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", inv_mac)
-                if (toupper(inv_mac) == m) {
-                    name = $2
-                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
-                    print name
-                }
-            }
-        ' "$INVENTORY")"
+        name="${INV_DEVICE_NAMES[$mac]:-unknown}"
         printf "  %s  (%s)\n" "$mac" "${name:-unknown}"
     done <<< "$MISSING_MACS"
 else
