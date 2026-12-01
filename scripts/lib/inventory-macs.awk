@@ -10,9 +10,9 @@
 # Rows with a blank MAC cell are skipped. Only the first table in the file is read.
 #
 # Exits 2, with a message on stderr, when the file has no table, the table has no
-# "Device Name" or "MAC Address" column, a MAC cell can't be read as a MAC, or one MAC
-# appears on two rows. Failing loudly keeps a table change from silently turning every
-# Fing device into [NEW].
+# "Device Name" or "MAC Address" column or no separator row under its header, a MAC cell
+# can't be read as a MAC, or one MAC appears on two rows. Failing loudly keeps a table
+# change from silently turning every Fing device into [NEW].
 
 function trim(s) {
     gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
@@ -93,6 +93,12 @@ END {
     if (failed) exit 2
     if (!seen_header) {
         print "ERROR: no device inventory table found" > "/dev/stderr"
+        exit 2
+    }
+    # A header with nothing under it would otherwise read as an empty inventory and turn
+    # every Fing device into [NEW].
+    if (!seen_separator) {
+        print "ERROR: device inventory table has no separator row under its header" > "/dev/stderr"
         exit 2
     }
 }

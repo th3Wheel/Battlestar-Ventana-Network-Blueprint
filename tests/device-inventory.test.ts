@@ -398,6 +398,17 @@ describe('inventory MAC parser', () => {
     expect(result.stderr).toContain('no separator row');
   });
 
+  it('fails loudly when the table is only a header row', () => {
+    const atEnd = parseMacs('| Device Name | MAC Address |\n');
+    const beforeText = parseMacs('| Device Name | MAC Address |\n\nMore notes.\n');
+
+    for (const result of [atEnd, beforeText]) {
+      expect(result.status).toBe(2);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('no separator row');
+    }
+  });
+
   it('warns about a row with no MAC Address cell instead of dropping it silently', () => {
     const table = [
       '| Device Name | MAC Address       |',
