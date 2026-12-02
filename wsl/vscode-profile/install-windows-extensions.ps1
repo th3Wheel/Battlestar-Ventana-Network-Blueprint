@@ -1,0 +1,29 @@
+# Run in PowerShell on Windows (not in WSL). Installs the extensions that
+# vscode-extensions.json marks "windows" into VS Code on the Windows side.
+# WSL gets its own from install-wsl-extensions.sh, and SSH hosts from the
+# remote.SSH.defaultExtensions setting.
+
+if (-not (Get-Command code -ErrorAction SilentlyContinue)) {
+    Write-Error "The 'code' command isn't on PATH. Reinstall VS Code with 'Add to PATH' ticked, then open a new PowerShell window."
+    exit 1
+}
+
+$manifest = Join-Path $PSScriptRoot 'vscode-extensions.json'
+$extensions = @(
+    (Get-Content -Raw -Encoding UTF8 $manifest | ConvertFrom-Json).extensions |
+        Where-Object { $_.where -contains 'windows' } |
+        ForEach-Object { $_.id }
+)
+
+$failed = @()
+foreach ($id in $extensions) {
+    code --install-extension $id
+    if ($LASTEXITCODE -ne 0) { $failed += $id }
+}
+
+if ($failed.Count -eq 0) {
+    Write-Output "All $($extensions.Count) Windows extensions installed."
+} else {
+    Write-Warning "These failed: $($failed -join ', ')"
+    exit 1
+}

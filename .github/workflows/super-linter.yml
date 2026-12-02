@@ -93,6 +93,11 @@ jobs:
           LINTER_RULES_PATH: '.'
           JAVASCRIPT_ES_CONFIG_FILE: 'eslint.config.js'
           MARKDOWN_CONFIG_FILE: '.markdownlint.jsonc'
+          # The TypeScript starter is a template with its own package.json, installed only after it is
+          # copied into a project. Its ESLint config imports typescript-eslint, which this repository
+          # doesn't install, so super-linter's n/no-missing-import can't resolve it. The starter's own
+          # `npm run check` lints that file once it is copied.
+          FILTER_REGEX_EXCLUDE: '.*wsl/vscode-profile/starter-ts/eslint\.config\.ts$'
           ANSIBLE_COLLECTIONS_PATH: /github/runner_temp/ansible
           # Shell scripts predate shfmt and use 2-space indentation; reformat repo-wide before re-enabling.
           VALIDATE_SHELL_SHFMT: false

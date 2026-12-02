@@ -39,6 +39,11 @@ elif [ -f /etc/bash_completion ]; then
   . /etc/bash_completion
 fi
 
+# mise: per-project tool versions such as Node.js (wsl/vscode-profile/setup-wsl-node.sh).
+if command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate bash)"
+fi
+
 if [ -f "$HOME/.bash_aliases" ]; then
   . "$HOME/.bash_aliases"
 fi

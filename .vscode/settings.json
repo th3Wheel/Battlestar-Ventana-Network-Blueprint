@@ -81,5 +81,24 @@
   "idf.currentSetup": "C:\\esp\\v5.5.2\\esp-idf",
   "[shellscript]": {
     "editor.defaultFormatter": "mads-hartmann.bash-ide-vscode"
-  }
+  },
+  "[home-assistant]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "yaml.customTags": [
+    "!secret scalar",
+    "!env_var scalar",
+    "!input scalar",
+    "!include scalar",
+    "!include mapping",
+    "!include_dir_list scalar",
+    "!include_dir_named scalar",
+    "!include_dir_merge_list scalar",
+    "!include_dir_merge_named scalar",
+    "!lambda scalar",
+    "!extend scalar",
+    "!remove scalar"
+  ],
+  "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "./node_modules/typescript"
 }
