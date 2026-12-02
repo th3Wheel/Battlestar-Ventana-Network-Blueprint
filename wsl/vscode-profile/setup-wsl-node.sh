@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run inside WSL (Debian 11+ or Ubuntu 22.04+), not in PowerShell.
 # Installs mise from its apt repository, then Node.js 26 LTS through mise, and
-# has mise follow each project's .node-version file. Safe to run again.
+# has mise follow each project's .node-version file, then installs the WSL
+# VS Code extensions from vscode-extensions.json. Safe to run again.
 set -euo pipefail
 
 if ! command -v mise >/dev/null 2>&1; then
@@ -36,4 +37,16 @@ if [ -f "$HOME/.zshrc" ] || [ "${SHELL##*/}" = zsh ]; then
 fi
 
 mise exec -- node --version
+
+# Install the extensions marked "wsl" in vscode-extensions.json. Before VS Code
+# has connected to WSL once there is no server to install into, so say how to
+# finish later instead of failing.
+status=0
+"$(dirname "${BASH_SOURCE[0]}")/install-wsl-extensions.sh" || status=$?
+if [ "$status" -eq 3 ]; then
+  echo "Skipped the VS Code extensions: run install-wsl-extensions.sh from a VS Code WSL terminal later."
+elif [ "$status" -ne 0 ]; then
+  exit "$status"
+fi
+
 echo "Done. Open a new terminal (or source your ~/.bashrc or ~/.zshrc) to use node and npm."

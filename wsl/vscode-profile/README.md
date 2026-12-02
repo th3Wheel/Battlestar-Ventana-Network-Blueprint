@@ -6,8 +6,10 @@ This folder implements the Visual Studio Code side of [WSL + Visual Studio Code 
 | -------------------------------- | -------------------------------------------------------------------------------------------- |
 | `settings.jsonc`                 | Windows: **Preferences: Open User Settings (JSON)**. WSL windows reuse it.                   |
 | `remote-wsl-settings.jsonc`      | WSL window: **Preferences: Open Remote Settings (JSON) (WSL: _distro_)**                     |
+| `vscode-extensions.json`         | Stays here: says whether each extension goes on Windows, in WSL or on SSH hosts              |
 | `install-windows-extensions.ps1` | Run once in PowerShell on Windows                                                            |
-| `setup-wsl-node.sh`              | Run once inside WSL: Node.js through mise, installed from apt                                |
+| `setup-wsl-node.sh`              | Run once inside WSL: Node.js through mise, installed from apt, then the WSL extensions       |
+| `install-wsl-extensions.sh`      | Run inside WSL after editing `vscode-extensions.json`                                        |
 | `extensions.jsonc`               | Repos that mix Python and TypeScript, as `.vscode/extensions.json`                           |
 | `starter-ts/`                    | A TypeScript project template: TypeScript 7, typed ESLint and Prettier, in this repo's style |
 
@@ -19,26 +21,31 @@ Visual Studio Code runs as two halves when you open a WSL folder. The window, th
 flowchart LR
     subgraph WIN["Windows (UI side)"]
         US["User settings.json<br/>(shared)"]
-        UIX["UI extensions<br/>WSL, themes"]
-        LX["Local copies of workspace extensions"]
+        UIX["Windows extensions<br/>WSL, ESLint, Prettier,<br/>TypeScript 7, YAML"]
     end
     subgraph WSL["WSL (workspace side)"]
         RS["Remote settings.json<br/>(machine-scoped only)"]
         WX["Workspace extensions<br/>TypeScript 7, ESLint, Prettier,<br/>YAML, Python, ruff, ty"]
         P["Project: node_modules, .venv,<br/>eslint.config.ts, .prettierrc.json"]
     end
+    subgraph SSH["SSH hosts"]
+        SX["Prettier, YAML"]
+    end
+    M["vscode-extensions.json<br/>where each extension goes"]
     US -- "applies in WSL too;<br/>Remote overrides it" --> RS
-    LX -- "remote.defaultExtensionsIfInstalledLocally<br/>installs on connect" --> WX
+    M -- "install-windows-extensions.ps1" --> UIX
+    M -- "install-wsl-extensions.sh" --> WX
+    M -- "remote.SSH.defaultExtensions<br/>installs on connect" --> SX
     WX -- "uses the project's own<br/>tsc / eslint / prettier / ruff / ty" --> P
 ```
 
-| Thing                                                                                                | Carries into WSL?                              | What to do                                                            |
-| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
-| User settings (most)                                                                                 | Yes, automatically                             | Keep them in Windows User settings                                    |
-| Settings with `machine` or `machine-overridable` scope (for example `python.defaultInterpreterPath`) | No                                             | Put them in Remote [WSL] settings                                     |
-| Themes, keybindings, the WSL extension                                                               | Yes, they run on Windows                       | Nothing                                                               |
-| Workspace extensions                                                                                 | No, WSL keeps its own copies                   | `remote.defaultExtensionsIfInstalledLocally` installs them on connect |
-| Settings Sync and Profiles                                                                           | Sync never moves extensions into or out of WSL | Optional, only for other PCs                                          |
+| Thing                                                                                                | Carries into WSL?                              | What to do                                                 |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- |
+| User settings (most)                                                                                 | Yes, automatically                             | Keep them in Windows User settings                         |
+| Settings with `machine` or `machine-overridable` scope (for example `python.defaultInterpreterPath`) | No                                             | Put them in Remote [WSL] settings                          |
+| Themes, keybindings, the WSL extension                                                               | Yes, they run on Windows                       | Nothing                                                    |
+| Workspace extensions                                                                                 | No, WSL keeps its own copies                   | `install-wsl-extensions.sh` installs the ones marked `wsl` |
+| Settings Sync and Profiles                                                                           | Sync never moves extensions into or out of WSL | Optional, only for other PCs                               |
 
 Precedence, lowest to highest: User, Remote, Workspace (`.vscode/settings.json`). Language-specific blocks such as `[yaml]` sit above all the plain settings, so a `[yaml]` formatter in User settings beats a plain `editor.defaultFormatter` in a project. A project's own `[yaml]` block still wins over yours.
 
@@ -48,7 +55,24 @@ Precedence, lowest to highest: User, Remote, Workspace (`.vscode/settings.json`)
 
 Stay on the **Default** profile (gear icon > Profiles shows which is active). Everything below lands in it, and new windows use it, unless a folder was already linked to another profile, in which case that folder reopens with its own. A named profile works too, but then the settings file and extensions belong to that profile, and you'd set it with **Use for New Windows** in the Profiles editor.
 
-### 1.2 Install the extensions
+### 1.2 Choose where each extension goes
+
+`vscode-extensions.json` lists every extension with `where` set to any of `windows`, `wsl` and `ssh`, and a one-line `why`. Its schema, `vscode-extensions.schema.json`, makes Visual Studio Code flag a misspelt place. As shipped:
+
+| Extension                                              | Windows | WSL | SSH hosts |
+| ------------------------------------------------------ | :-----: | :-: | :-------: |
+| WSL (`ms-vscode-remote.remote-wsl`)                    |   yes   |     |           |
+| ESLint                                                 |   yes   | yes |           |
+| Prettier                                               |   yes   | yes |    yes    |
+| TypeScript 7                                           |   yes   | yes |           |
+| YAML                                                   |   yes   | yes |    yes    |
+| Python, Python Debugger, Python Environments, Ruff, ty |         | yes |           |
+
+Prettier and YAML go on SSH hosts so Home Assistant YAML still formats when you edit on the Home Assistant host. Python projects live in WSL, so the Python extensions stay there.
+
+To move an extension, edit its `where`. Then rerun the install script for each place that changed. For `ssh`, update `remote.SSH.defaultExtensions` in `settings.jsonc` and in your User settings. `npm test` fails if `settings.jsonc` and the list disagree.
+
+### 1.3 Install the extensions
 
 In PowerShell on Windows, from a clone of this repository (a clone inside WSL is reachable as `\\wsl.localhost\<distro>\home\<you>\...`):
 
@@ -56,14 +80,14 @@ In PowerShell on Windows, from a clone of this repository (a clone inside WSL is
 powershell -ExecutionPolicy Bypass -File .\wsl\vscode-profile\install-windows-extensions.ps1
 ```
 
-It checks that `code` is on PATH, installs the WSL extension plus ESLint, Prettier, TypeScript 7, YAML, Python, Python Debugger, Python Environments, Ruff and ty, and ends with a one-line result. If `code` isn't found, reinstall Visual Studio Code with **Add to PATH** ticked, then open a new PowerShell window.
+It checks that `code` is on PATH, installs the extensions marked `windows` (the WSL extension, ESLint, Prettier, TypeScript 7 and YAML), and ends with a one-line result. If `code` isn't found, reinstall Visual Studio Code with **Add to PATH** ticked, then open a new PowerShell window.
 
-### 1.3 Merge the shared User settings
+### 1.4 Merge the shared User settings
 
 1. In Visual Studio Code on Windows, run **Preferences: Open User Settings (JSON)**.
 2. Copy the entries from `settings.jsonc` into it. Keep your own lines (font, zoom), and where both set the same key, take this file's value.
 3. `settings.jsonc` sets the theme to **Dark Modern**. If you already use your own dark theme, keep your `workbench.colorTheme` line instead. Either way, `window.autoDetectColorScheme` and `window.autoDetectHighContrast` set to `false` stop Visual Studio Code switching to a light or light high-contrast theme when Windows does.
-4. Before you paste `remote.defaultExtensionsIfInstalledLocally`, look at its current value in the Settings editor. Your list replaces the default rather than adding to it, so copy across anything already there that you want to keep.
+4. If an earlier version of this profile left `remote.defaultExtensionsIfInstalledLocally` in your User settings, delete it: it copies extensions to every remote, SSH hosts included. If you already have a `remote.SSH.defaultExtensions` list, add its entries to `vscode-extensions.json` with `ssh` rather than losing them.
 
 What the settings do:
 
@@ -76,7 +100,7 @@ What the settings do:
 - **TypeScript 7 in the editor.** `js/ts.experimental.useTsgo` switches JavaScript and TypeScript to the native TypeScript 7 language server from the TypeScript 7 extension (`TypeScriptTeam.native-preview`). To go back to the built-in one, run **Disable TypeScript 7 Language Server**.
 - **Python keeps ruff and ty.** The `[python]` block uses Ruff as formatter and fixer, and ty is the language server with Pylance off.
 - **LF line endings everywhere** (`files.eol`), so files made on Windows match Linux and Prettier. Markdown keeps trailing spaces, because two of them make a hard line break.
-- **`remote.defaultExtensionsIfInstalledLocally`** lists the workspace extensions. Each time a remote window connects, Visual Studio Code installs any of them that are on Windows but missing there. This applies to every remote, so they also land on SSH hosts you open in Visual Studio Code, such as the Home Assistant host. There, saving a YAML file formats it with Prettier too.
+- **`remote.SSH.defaultExtensions`** is the `ssh` part of `vscode-extensions.json`: Prettier and YAML. Visual Studio Code installs them on every SSH host you open, such as the Home Assistant host, so saving a YAML file there formats it with Prettier too. Nothing else lands on SSH hosts.
 
 ## 2. WSL side
 
@@ -89,14 +113,20 @@ bash ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/setup-wsl-node.sh
 Use the path of your own clone.
 The script installs [mise](https://mise.jdx.dev/) from its apt repository (through `extrepo`, as mise documents for Debian 11+ and Ubuntu 22.04+), installs Node.js 26 LTS as the default, and turns on mise's reading of `.node-version` and `.nvmrc` files, so each project gets its own Node version when you `cd` into it.
 It adds `eval "$(mise activate bash)"` to `~/.bashrc` if it isn't there, and the Zsh line to `~/.zshrc` when that file exists or Zsh is your login shell.
+Last, it runs `install-wsl-extensions.sh`. Before Visual Studio Code has connected to WSL there's nothing to install into, so the script says so and the step in 2.2 finishes the job.
 The repository's dotfile templates for Bash and Zsh activate mise too, so redeploying dotfiles keeps it.
 It's safe to run again.
 
-### 2.2 Connect once and check the extensions
+### 2.2 Connect once and install the WSL extensions
 
 1. In WSL: `mkdir -p ~/code && cd ~/code && code .`. The bottom-left corner should show **WSL: _distro_**.
-2. Open the Extensions view. Under **WSL: _distro_ - Installed** you should see TypeScript 7, ESLint, Prettier, YAML, Python, Python Debugger, Python Environments, Ruff and ty. The first connection can take a minute while they install.
-3. If any are missing, click the cloud icon on the **Local - Installed** title bar (**Install Local Extensions in WSL**) and tick them. A greyed-out extension under **Local - Installed** also has its own **Install in WSL** button.
+2. In that window's terminal, install the extensions marked `wsl`. It skips any already there, so it's safe to run again:
+
+   ```bash
+   bash ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/install-wsl-extensions.sh
+   ```
+
+3. Open the Extensions view. Under **WSL: _distro_ - Installed** you should see TypeScript 7, ESLint, Prettier, YAML, Python, Python Debugger, Python Environments, Ruff and ty.
 
 ### 2.3 Add the WSL-only setting
 
@@ -176,19 +206,20 @@ This repo's own `.vscode/settings.json` already uses Prettier as its default for
 - **"Failed to load module… ensure you have run `npm install`".** Prettier is in `package.json` but not installed yet. Run `npm install`.
 - **A Home Assistant file isn't formatted on save.** Check the language mode in the status bar. `YAML` and `Home Assistant` both use Prettier; anything else (for example `Ansible`) doesn't. Files listed in `.prettierignore`, such as this repo's Jinja templates in `ha/templates/`, are skipped on purpose.
 - **Format on save uses the wrong formatter.** A project's `.vscode/settings.json` or another formatter extension overrides it. Run **Format Document With... > Configure Default Formatter**.
-- **An extension didn't appear in WSL.** `remote.defaultExtensionsIfInstalledLocally` only copies extensions already installed on Windows, and without their extension packs. Install it on Windows first, or use **Install in WSL**.
+- **An extension didn't appear in WSL.** Check that it has `wsl` in `vscode-extensions.json`, then run `install-wsl-extensions.sh` from a terminal in a Visual Studio Code WSL window. "No Visual Studio Code server found in WSL" means Visual Studio Code hasn't connected to this distro yet.
+- **Python or TypeScript extensions turned up on an SSH host.** An older copy of this profile, or another setting, still has `remote.defaultExtensionsIfInstalledLocally`. Delete it from User settings, then uninstall the extras on that host from the Extensions view.
 - **`node` not found after `setup-wsl-node.sh`.** Open a new terminal, or run `source ~/.bashrc`, so mise's activation line runs.
 - **Typed lint is slow on big projects.** Typed rules need the TypeScript 6 program. If it drags, switch `strictTypeChecked` and `stylisticTypeChecked` to `strict` and `stylistic` and drop the `parserOptions` block. Type checking itself stays on TypeScript 7.
 - **Files show as fully changed in Git after editing on Windows.** CRLF crept in. `files.eol` covers new files and `.gitattributes` covers Git; run `npm run format` to convert old ones.
 
 ## 6. Optional: Settings Sync
 
-Turn it on only if you want the same setup on other PCs: Accounts menu > **Backup and Sync Settings**, choose **Settings**, **Extensions** and **Profiles**. It isn't needed for WSL, which reuses your Windows User settings directly. Sync skips machine-scoped settings, and it never moves extensions into or out of WSL, which is why the `remote.defaultExtensionsIfInstalledLocally` list does that job.
+Turn it on only if you want the same setup on other PCs: Accounts menu > **Backup and Sync Settings**, choose **Settings**, **Extensions** and **Profiles**. It isn't needed for WSL, which reuses your Windows User settings directly. Sync skips machine-scoped settings, and it never moves extensions into or out of WSL, which is why `install-wsl-extensions.sh` does that job.
 
 ## Sources
 
 - Visual Studio Code: [Developing in WSL](https://code.visualstudio.com/docs/remote/wsl), [settings precedence](https://code.visualstudio.com/docs/configure/settings), [configuration scopes](https://code.visualstudio.com/api/references/contribution-points), [Settings Sync](https://code.visualstudio.com/docs/configure/settings-sync) and [Profiles](https://code.visualstudio.com/docs/configure/profiles)
-- Visual Studio Code source for `remote.defaultExtensionsIfInstalledLocally` (applied on every remote connection, without packs or dependencies): `src/vs/workbench/contrib/remote/common/remote.contribution.ts` in [`microsoft/vscode`](https://github.com/microsoft/vscode)
+- Visual Studio Code: [Remote SSH "Always installed" extensions](https://code.visualstudio.com/docs/remote/ssh) for `remote.SSH.defaultExtensions`. `remote.defaultExtensionsIfInstalledLocally`, which an earlier version used, applies to every remote connection (`src/vs/workbench/contrib/remote/common/remote.contribution.ts` in [`microsoft/vscode`](https://github.com/microsoft/vscode))
 - [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/): no API in 7.0, the `@typescript/typescript6` side-by-side setup, the Visual Studio Code extension
 - [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview): `js/ts.experimental.useTsgo` and `js/ts.tsdk.path`
 - typescript-eslint: [TypeScript 7.0.2 support issue](https://github.com/typescript-eslint/typescript-eslint/issues/12518) and [typed linting](https://typescript-eslint.io/getting-started/typed-linting)

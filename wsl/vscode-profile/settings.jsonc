@@ -82,19 +82,9 @@
   // Type check every file in the project, not only open ones.
   "ty.diagnosticMode": "workspace",
 
-  // ---------- Mirror workspace extensions into WSL ----------
-  // When a remote window (WSL, and SSH too) connects, VS Code installs any of
-  // these that are installed on Windows but missing there. Themes and the WSL
-  // extension run on Windows, so they are not listed.
-  "remote.defaultExtensionsIfInstalledLocally": [
-    "dbaeumer.vscode-eslint",
-    "esbenp.prettier-vscode",
-    "TypeScriptTeam.native-preview",
-    "redhat.vscode-yaml",
-    "ms-python.python",
-    "ms-python.debugpy",
-    "ms-python.vscode-python-envs",
-    "charliermarsh.ruff",
-    "astral-sh.ty",
-  ],
+  // ---------- Extensions on SSH hosts ----------
+  // Installed on every SSH host you open, such as the Home Assistant host.
+  // Keep it to the "ssh" entries in vscode-extensions.json, which also says
+  // what goes on Windows and in WSL; npm test fails if the two differ.
+  "remote.SSH.defaultExtensions": ["esbenp.prettier-vscode", "redhat.vscode-yaml"],
 }
