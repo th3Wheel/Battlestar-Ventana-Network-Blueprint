@@ -9,10 +9,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 manifest="${VSCODE_EXTENSIONS_MANIFEST:-$here/vscode-extensions.json}"
 
 # Node.js reads the manifest. setup-wsl-node.sh installs it through mise.
-if command -v node >/dev/null 2>&1; then
-  node_cmd=(node)
-elif command -v mise >/dev/null 2>&1; then
+if command -v mise >/dev/null 2>&1; then
   node_cmd=(mise exec -- node)
+elif command -v node >/dev/null 2>&1; then
+  node_cmd=(node)
 else
   echo "Node.js isn't installed. Run setup-wsl-node.sh first." >&2
   exit 1
@@ -37,12 +37,23 @@ if [[ -z "$cli" ]]; then
   exit 3
 fi
 
-mapfile -t wanted < <("${node_cmd[@]}" -e '
-  const { extensions } = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+list="$("${node_cmd[@]}" -e '
+  const { extensions } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   for (const e of extensions) if (e.where.includes("wsl")) console.log(e.id);
-' "$manifest")
+' "$manifest")" || {
+  echo "Couldn't read $manifest with ${node_cmd[*]}." >&2
+  exit 1
+}
+mapfile -t wanted <<<"$list"
+if [[ -z "$list" ]]; then
+  echo "$manifest lists no WSL extensions." >&2
+  exit 1
+fi
 
-installed="$("$cli" --list-extensions 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+installed="$("$cli" --list-extensions | tr '[:upper:]' '[:lower:]')" || {
+  echo "Couldn't list extensions with $cli. Run this from a new Visual Studio Code WSL terminal." >&2
+  exit 1
+}
 
 failed=()
 added=0
