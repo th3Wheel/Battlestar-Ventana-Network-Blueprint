@@ -1,0 +1,16 @@
+# Python development dependencies for linting and formatting
+# Install with: pip install -r requirements.txt
+#
+# Ruff is the linter, the formatter and the import sorter (it replaces Black, isort and Pylint);
+# ty, the type checker, comes from pyproject.toml. See readme.md.
+
+# Linting tools
+ruff==0.14.11
+yamllint==1.37.1
+djlint==1.36.4  # Jinja2/HTML template linting (modern alternative to jinjalint)
+
+# Supporting libraries
+click==8.3.1
+colorama==0.4.6
+pathspec==1.0.3
+PyYAML==6.0.3
