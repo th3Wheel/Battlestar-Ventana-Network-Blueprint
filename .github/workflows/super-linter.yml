@@ -8,12 +8,20 @@ name: Lint Code Base
 
 on:
   push:
+    branches: ['master']
   pull_request:
     branches: ['master', 'integration/**']
+  workflow_dispatch:
+    inputs:
+      fix:
+        description: 'Apply supported Super-Linter fixes and commit them'
+        required: false
+        default: false
+        type: boolean
 
 # super-linter reports a commit status per language (MULTI_STATUS), which needs statuses: write.
 permissions:
-  contents: read
+  contents: write
   packages: read
   statuses: write
 
@@ -26,7 +34,7 @@ jobs:
       group: lint-code-base-${{ github.ref }}
       cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
     steps:
-      # Install third-party code under the runner's temp dir, never in the checkout. super-linter's
+      # Install third-party code under the runner's temp dir, never in the checkout. super-linter
       # container mounts it at /github/runner_temp, so ansible-lint can still find the collections.
       - name: Keep installed dependencies outside the checkout
         run: |
@@ -38,7 +46,7 @@ jobs:
         with:
           # Full git history is needed to get a proper list of changed files within `super-linter`
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: ${{ inputs.fix }}
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -48,7 +56,7 @@ jobs:
       # The TypeScript ESLint run resolves imports such as `vitest` from the checkout's node_modules.
       # super-linter excludes node_modules from linting, so installing here does not add lint targets.
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26.10'
 
@@ -99,3 +107,26 @@ jobs:
           VALIDATE_PYTHON_PYLINT: false
           VALIDATE_PYTHON_RUFF: false
           VALIDATE_PYTHON_RUFF_FORMAT: false
+          FIX_ANSIBLE: ${{ inputs.fix }}
+          FIX_JAVASCRIPT_ES: ${{ inputs.fix }}
+          FIX_TYPESCRIPT_ES: ${{ inputs.fix }}
+          FIX_MARKDOWN: ${{ inputs.fix }}
+          FIX_MARKDOWN_PRETTIER: ${{ inputs.fix }}
+          FIX_JSON: ${{ inputs.fix }}
+          FIX_JSON_PRETTIER: ${{ inputs.fix }}
+          FIX_YAML_PRETTIER: ${{ inputs.fix }}
+
+      - name: Commit and push fixes
+        if: ${{ always() && inputs.fix }}
+        run: |
+          if git diff --quiet; then
+            echo "No fixes to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git diff --cached --quiet && exit 0
+          git commit -m "ci: apply super-linter fixes"
+          git push
