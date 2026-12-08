@@ -1,0 +1,81 @@
+name: OpenTofu
+
+on:
+  push:
+    branches: [master, main, 'integration/**']
+    paths:
+      - 'infrastructure/proxmox/opentofu/**'
+      - '.tflint.hcl'
+      - '.github/workflows/opentofu.yml'
+  pull_request:
+    paths:
+      - 'infrastructure/proxmox/opentofu/**'
+      - '.tflint.hcl'
+      - '.github/workflows/opentofu.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOFU_VERSION: '1.13.11'
+  TFLINT_VERSION: 'v0.66.0'
+  WORKDIR: infrastructure/proxmox/opentofu
+
+jobs:
+  opentofu:
+    name: OpenTofu checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ env.WORKDIR }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+
+      - name: Check formatting
+        run: tofu fmt -check -recursive -diff
+
+      - name: Check the provider lock file
+        run: |
+          if [ ! -f .terraform.lock.hcl ]; then
+            tofu providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64 -platform=windows_amd64
+            echo "::error file=${WORKDIR}/.terraform.lock.hcl::Commit this provider lock file:"
+            cat .terraform.lock.hcl
+            exit 1
+          fi
+
+      - name: Initialize without a backend
+        run: tofu init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate
+        env:
+          TF_VAR_state_passphrase: ci-validate-only-not-a-secret
+        run: tofu validate
+
+      - name: Run tests against the mocked provider
+        run: tofu test
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: Lint
+        run: |
+          tflint --init --config="$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --config="$GITHUB_WORKSPACE/.tflint.hcl" --format=compact
