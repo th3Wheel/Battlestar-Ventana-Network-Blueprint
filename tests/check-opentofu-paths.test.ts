@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkPaths, expandHome, isInside, parseArgs, resolveThroughLinks } from '../scripts/check-opentofu-paths.ts';
+import { checkPaths, isInside, parseArgs, resolveThroughLinks } from '../scripts/check-opentofu-paths.ts';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/check-opentofu-paths.ts', import.meta.url));
 
@@ -19,21 +19,16 @@ function sandbox() {
   return { base, repo, home, varFile };
 }
 
-describe('expandHome', () => {
-  it('expands a leading ~/ and leaves other paths alone', () => {
-    expect(expandHome('~/x/y', '/home/u')).toBe(join('/home/u', 'x/y'));
-    expect(expandHome('~', '/home/u')).toBe('/home/u');
-    expect(expandHome('/abs/~/x', '/home/u')).toBe('/abs/~/x');
-    expect(expandHome('~other/x', '/home/u')).toBe('~other/x');
-  });
-});
-
 describe('isInside', () => {
   it('treats the folder itself and its children as inside, siblings as outside', () => {
     expect(isInside('/r', '/r')).toBe(true);
     expect(isInside('/r/a/b', '/r')).toBe(true);
     expect(isInside('/r2/a', '/r')).toBe(false);
     expect(isInside('/a', '/r')).toBe(false);
+  });
+
+  it('treats a child folder whose name starts with two dots as inside', () => {
+    expect(isInside('/r/..state/terraform.tfstate', '/r')).toBe(true);
   });
 });
 
@@ -42,9 +37,12 @@ describe('checkPaths', () => {
     const { repo, home, varFile } = sandbox();
     expect(
       checkPaths(
-        { 'var-file': varFile, state: '~/.local/state/bv/proxmox.tfstate', plan: '~/.local/state/bv/proxmox.tfplan' },
-        repo,
-        home
+        {
+          'var-file': varFile,
+          state: join(home, '.local/state/bv/proxmox.tfstate'),
+          plan: join(home, '.local/state/bv/proxmox.tfplan'),
+        },
+        repo
       )
     ).toEqual([]);
   });
@@ -53,17 +51,14 @@ describe('checkPaths', () => {
     const { repo, home } = sandbox();
     const inside = join(repo, 'infrastructure', 'proxmox.tfvars');
     writeFileSync(inside, '');
-    const problems = checkPaths({ 'var-file': inside, state: join(home, 's.tfstate') }, repo, home);
+    const problems = checkPaths({ 'var-file': inside, state: join(home, 's.tfstate') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['var-file']);
   });
 
   it('refuses a state file that does not exist yet but would be created in the repository', () => {
     const { repo, home, varFile } = sandbox();
     const problems = checkPaths(
-      { 'var-file': varFile, state: join(repo, 'new', 'deeper', 'terraform.tfstate') },
-      repo,
-      home
-    );
+      { 'var-file': varFile, state: join(repo, 'new', 'deeper', 'terraform.tfstate') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
   });
 
@@ -71,7 +66,7 @@ describe('checkPaths', () => {
     const { base, repo, home, varFile } = sandbox();
     const link = join(base, 'linked-state');
     symlinkSync(join(repo, 'infrastructure'), link, 'dir');
-    const problems = checkPaths({ 'var-file': varFile, state: join(link, 'terraform.tfstate') }, repo, home);
+    const problems = checkPaths({ 'var-file': varFile, state: join(link, 'terraform.tfstate') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
   });
 
@@ -81,36 +76,55 @@ describe('checkPaths', () => {
     writeFileSync(target, '');
     const link = join(base, 'outside.tfvars');
     symlinkSync(target, link);
-    const problems = checkPaths({ 'var-file': link, state: join(home, 's.tfstate') }, repo, home);
+    const problems = checkPaths({ 'var-file': link, state: join(home, 's.tfstate') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['var-file']);
   });
 
   it('refuses a plan inside the repository', () => {
     const { repo, home, varFile } = sandbox();
     const problems = checkPaths(
-      { 'var-file': varFile, state: join(home, 's.tfstate'), plan: join(repo, 'proxmox.tfplan') },
-      repo,
-      home
-    );
+      { 'var-file': varFile, state: join(home, 's.tfstate'), plan: join(repo, 'proxmox.tfplan') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['plan']);
   });
 
   it('explains a missing values file', () => {
     const { repo, home } = sandbox();
-    const problems = checkPaths({ 'var-file': join(home, 'nope.tfvars'), state: join(home, 's.tfstate') }, repo, home);
+    const problems = checkPaths({ 'var-file': join(home, 'nope.tfvars'), state: join(home, 's.tfstate') }, repo);
     expect(problems).toHaveLength(1);
     expect(problems[0]?.message).toMatch(/does not exist/);
   });
 
   it('refuses a values path that is a folder', () => {
     const { repo, home } = sandbox();
-    const problems = checkPaths({ 'var-file': join(home, '.config'), state: join(home, 's.tfstate') }, repo, home);
+    const problems = checkPaths({ 'var-file': join(home, '.config'), state: join(home, 's.tfstate') }, repo);
     expect(problems[0]?.message).toMatch(/not a regular file/);
+  });
+
+  it('refuses a relative path, which OpenTofu would resolve against the module folder', () => {
+    const { repo, varFile } = sandbox();
+    const problems = checkPaths({ 'var-file': varFile, state: '../../st/x.tfstate' }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+    expect(problems[0]?.message).toContain('absolute');
+  });
+
+  it('refuses a literal ~, which OpenTofu does not expand', () => {
+    const { repo, varFile } = sandbox();
+    const problems = checkPaths({ 'var-file': varFile, state: '~/.local/state/x.tfstate' }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+  });
+
+  it('refuses a state path that is a broken symlink into the repository', () => {
+    const { base, repo, varFile } = sandbox();
+    const link = join(base, 'dangling.tfstate');
+    symlinkSync(join(repo, 'not-there-yet.tfstate'), link);
+    const problems = checkPaths({ 'var-file': varFile, state: link }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+    expect(problems[0]?.message).toContain('symlink');
   });
 
   it('refuses an empty path', () => {
     const { repo, home, varFile } = sandbox();
-    const problems = checkPaths({ 'var-file': varFile, state: '  ' }, repo, home);
+    const problems = checkPaths({ 'var-file': varFile, state: '  ' }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
   });
 });

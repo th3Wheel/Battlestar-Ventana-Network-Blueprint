@@ -4,15 +4,16 @@
 //
 //   node scripts/check-opentofu-paths.ts --var-file <path> --state <path> [--plan <path>] [--repo <dir>]
 //
-// --var-file must exist and be a regular file. --state and --plan may not exist yet; their
-// nearest existing parent folder is resolved instead. A leading ~/ means the home folder.
+// Every path must be absolute, because OpenTofu runs with -chdir and would resolve a relative
+// path, or an unexpanded ~, against the module folder instead. --var-file must exist and be a
+// regular file. --state and --plan may not exist yet; their nearest existing parent folder is
+// resolved instead. A symlink that points nowhere is refused, since OpenTofu would write through it.
 //
 // Exit 0 every path is outside the repository, 1 a path is inside it or the values file is
 // missing, 2 bad arguments or the repository root could not be found: fail closed.
 import { spawnSync } from 'node:child_process';
-import { existsSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export type PathRole = 'var-file' | 'state' | 'plan';
@@ -23,36 +24,39 @@ export interface PathProblem {
   message: string;
 }
 
-export function expandHome(path: string, home = homedir()): string {
-  if (path === '~') return home;
-  if (path.startsWith('~/') || path.startsWith('~\\')) return join(home, path.slice(2));
-  return path;
+function lexists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-// Resolves symlinks in the longest existing prefix of the path, then appends the rest, so a
-// path whose file does not exist yet still resolves through a linked parent folder.
-export function resolveThroughLinks(path: string): string {
-  const absolute = resolve(path);
+// Resolves symlinks in the longest existing prefix of an absolute path, then appends the rest,
+// so a path whose file does not exist yet still resolves through a linked parent folder.
+// Returns undefined when that prefix is a symlink whose target does not exist.
+export function resolveThroughLinks(absolute: string): string | undefined {
   const missing: string[] = [];
   let current = absolute;
-  while (!existsSync(current)) {
+  while (!lexists(current)) {
     const parent = dirname(current);
     if (parent === current) return absolute;
     missing.unshift(basename(current));
     current = parent;
   }
+  if (!existsSync(current)) return undefined;
   return join(realpathSync(current), ...missing);
 }
 
 export function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 export function checkPaths(
   paths: Partial<Record<PathRole, string>>,
-  repoRoot: string,
-  home = homedir()
+  repoRoot: string
 ): PathProblem[] {
   const root = realpathSync(repoRoot);
   const problems: PathProblem[] = [];
@@ -63,7 +67,19 @@ export function checkPaths(
       problems.push({ role, path: given, message: `--${role} is empty.` });
       continue;
     }
-    const resolved = resolveThroughLinks(expandHome(given, home));
+    if (!isAbsolute(given)) {
+      problems.push({
+        role,
+        path: given,
+        message: `--${role} must be an absolute path. OpenTofu runs inside the module folder, so a relative path or a literal ~ would land somewhere else.`,
+      });
+      continue;
+    }
+    const resolved = resolveThroughLinks(given);
+    if (resolved === undefined) {
+      problems.push({ role, path: given, message: 'The path goes through a symlink whose target does not exist.' });
+      continue;
+    }
     if (isInside(resolved, root)) {
       problems.push({
         role,

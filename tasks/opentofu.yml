@@ -28,7 +28,7 @@ tasks:
 
   plan:
     desc: Plan changes to the cluster from the private values file and save the encrypted plan outside the repository
-    deps: [guard]
+    deps: [init]
     cmds:
       - |
         {{.PATHS_SH}}
@@ -36,7 +36,7 @@ tasks:
 
   apply:
     desc: Apply the saved plan to the cluster after a person confirms
-    deps: [guard]
+    deps: [init]
     prompt: This changes the live Proxmox cluster. Apply the saved plan?
     cmds:
       - |
