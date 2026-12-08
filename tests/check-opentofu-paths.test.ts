@@ -56,13 +56,13 @@ describe('checkPaths', () => {
   });
 
   it('refuses a state file that does not exist yet but would be created in the repository', () => {
-    const { repo, home, varFile } = sandbox();
+    const { repo, varFile } = sandbox();
     const problems = checkPaths({ 'var-file': varFile, state: join(repo, 'new', 'deeper', 'terraform.tfstate') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
   });
 
   it('refuses a path outside the repository that is a symlink into it', () => {
-    const { base, repo, home, varFile } = sandbox();
+    const { base, repo, varFile } = sandbox();
     const link = join(base, 'linked-state');
     symlinkSync(join(repo, 'infrastructure'), link, 'dir');
     const problems = checkPaths({ 'var-file': varFile, state: join(link, 'terraform.tfstate') }, repo);
@@ -139,7 +139,7 @@ describe('checkPaths', () => {
   });
 
   it('refuses an empty path', () => {
-    const { repo, home, varFile } = sandbox();
+    const { repo, varFile } = sandbox();
     const problems = checkPaths({ 'var-file': varFile, state: '  ' }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
   });
