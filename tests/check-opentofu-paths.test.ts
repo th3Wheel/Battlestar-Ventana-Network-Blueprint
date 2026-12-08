@@ -1,0 +1,157 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { checkPaths, expandHome, isInside, parseArgs, resolveThroughLinks } from '../scripts/check-opentofu-paths.ts';
+
+const SCRIPT = fileURLToPath(new URL('../scripts/check-opentofu-paths.ts', import.meta.url));
+
+function sandbox() {
+  const base = mkdtempSync(join(tmpdir(), 'tofu-paths-'));
+  const repo = join(base, 'repo');
+  const home = join(base, 'home');
+  mkdirSync(join(repo, 'infrastructure'), { recursive: true });
+  mkdirSync(join(home, '.config', 'battlestar-ventana'), { recursive: true });
+  const varFile = join(home, '.config', 'battlestar-ventana', 'proxmox.local.tfvars');
+  writeFileSync(varFile, 'nodes = []\n');
+  return { base, repo, home, varFile };
+}
+
+describe('expandHome', () => {
+  it('expands a leading ~/ and leaves other paths alone', () => {
+    expect(expandHome('~/x/y', '/home/u')).toBe(join('/home/u', 'x/y'));
+    expect(expandHome('~', '/home/u')).toBe('/home/u');
+    expect(expandHome('/abs/~/x', '/home/u')).toBe('/abs/~/x');
+    expect(expandHome('~other/x', '/home/u')).toBe('~other/x');
+  });
+});
+
+describe('isInside', () => {
+  it('treats the folder itself and its children as inside, siblings as outside', () => {
+    expect(isInside('/r', '/r')).toBe(true);
+    expect(isInside('/r/a/b', '/r')).toBe(true);
+    expect(isInside('/r2/a', '/r')).toBe(false);
+    expect(isInside('/a', '/r')).toBe(false);
+  });
+});
+
+describe('checkPaths', () => {
+  it('accepts a values file, state and plan that all live outside the repository', () => {
+    const { repo, home, varFile } = sandbox();
+    expect(
+      checkPaths(
+        { 'var-file': varFile, state: '~/.local/state/bv/proxmox.tfstate', plan: '~/.local/state/bv/proxmox.tfplan' },
+        repo,
+        home
+      )
+    ).toEqual([]);
+  });
+
+  it('refuses a values file inside the repository', () => {
+    const { repo, home } = sandbox();
+    const inside = join(repo, 'infrastructure', 'proxmox.tfvars');
+    writeFileSync(inside, '');
+    const problems = checkPaths({ 'var-file': inside, state: join(home, 's.tfstate') }, repo, home);
+    expect(problems.map((p) => p.role)).toEqual(['var-file']);
+  });
+
+  it('refuses a state file that does not exist yet but would be created in the repository', () => {
+    const { repo, home, varFile } = sandbox();
+    const problems = checkPaths(
+      { 'var-file': varFile, state: join(repo, 'new', 'deeper', 'terraform.tfstate') },
+      repo,
+      home
+    );
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+  });
+
+  it('refuses a path outside the repository that is a symlink into it', () => {
+    const { base, repo, home, varFile } = sandbox();
+    const link = join(base, 'linked-state');
+    symlinkSync(join(repo, 'infrastructure'), link, 'dir');
+    const problems = checkPaths({ 'var-file': varFile, state: join(link, 'terraform.tfstate') }, repo, home);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+  });
+
+  it('refuses a values file linked from outside the repository to a file inside it', () => {
+    const { base, repo, home } = sandbox();
+    const target = join(repo, 'real.tfvars');
+    writeFileSync(target, '');
+    const link = join(base, 'outside.tfvars');
+    symlinkSync(target, link);
+    const problems = checkPaths({ 'var-file': link, state: join(home, 's.tfstate') }, repo, home);
+    expect(problems.map((p) => p.role)).toEqual(['var-file']);
+  });
+
+  it('refuses a plan inside the repository', () => {
+    const { repo, home, varFile } = sandbox();
+    const problems = checkPaths(
+      { 'var-file': varFile, state: join(home, 's.tfstate'), plan: join(repo, 'proxmox.tfplan') },
+      repo,
+      home
+    );
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
+  });
+
+  it('explains a missing values file', () => {
+    const { repo, home } = sandbox();
+    const problems = checkPaths({ 'var-file': join(home, 'nope.tfvars'), state: join(home, 's.tfstate') }, repo, home);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.message).toMatch(/does not exist/);
+  });
+
+  it('refuses a values path that is a folder', () => {
+    const { repo, home } = sandbox();
+    const problems = checkPaths({ 'var-file': join(home, '.config'), state: join(home, 's.tfstate') }, repo, home);
+    expect(problems[0]?.message).toMatch(/not a regular file/);
+  });
+
+  it('refuses an empty path', () => {
+    const { repo, home, varFile } = sandbox();
+    const problems = checkPaths({ 'var-file': varFile, state: '  ' }, repo, home);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+  });
+});
+
+describe('resolveThroughLinks', () => {
+  it('returns the path unchanged in form when nothing on it exists', () => {
+    const { base } = sandbox();
+    expect(resolveThroughLinks(join(base, 'a', 'b', 'c'))).toMatch(/a[\\/]b[\\/]c$/);
+  });
+});
+
+describe('parseArgs', () => {
+  it('needs both --var-file and --state', () => {
+    expect(parseArgs(['--var-file', 'a'])).toBeUndefined();
+    expect(parseArgs(['--state', 'b'])).toBeUndefined();
+    expect(parseArgs(['--var-file', 'a', '--state', 'b'])).toEqual({ paths: { 'var-file': 'a', state: 'b' } });
+  });
+
+  it('rejects unknown flags and a flag without a value', () => {
+    expect(parseArgs(['--var-file', 'a', '--state', 'b', '--force', 'x'])).toBeUndefined();
+    expect(parseArgs(['--var-file', 'a', '--state'])).toBeUndefined();
+  });
+});
+
+describe('the command line', () => {
+  const run = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+
+  it('exits 0 when every path is outside the repository', () => {
+    const { repo, home, varFile } = sandbox();
+    expect(run('--repo', repo, '--var-file', varFile, '--state', join(home, 's.tfstate')).status).toBe(0);
+  });
+
+  it('exits 1 and names the path when one is inside the repository', () => {
+    const { repo, varFile } = sandbox();
+    const result = run('--repo', repo, '--var-file', varFile, '--state', join(repo, 'terraform.tfstate'));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('state:');
+  });
+
+  it('exits 2 on bad arguments, so a misconfigured task cannot pass silently', () => {
+    expect(run().status).toBe(2);
+    expect(run('--var-file', 'a').status).toBe(2);
+  });
+});
