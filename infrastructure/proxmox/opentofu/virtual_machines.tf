@@ -12,6 +12,9 @@ resource "proxmox_virtual_environment_vm" "this" {
   bios        = each.value.bios
   machine     = each.value.machine
 
+  migrate       = true
+  scsi_hardware = "virtio-scsi-single"
+
   stop_on_destroy = true
 
   agent {
@@ -55,9 +58,9 @@ resource "proxmox_virtual_environment_vm" "this" {
       datastore_id = disk.value.datastore_id
       size         = disk.value.size_gib
       discard      = disk.value.discard
-      iothread     = disk.value.iothread
-      ssd          = disk.value.ssd
-      file_format  = "raw"
+      iothread     = startswith(disk.value.interface, "sata") ? false : disk.value.iothread
+      ssd          = startswith(disk.value.interface, "virtio") ? false : disk.value.ssd
+      file_format  = disk.value.file_format
     }
   }
 
@@ -76,6 +79,7 @@ resource "proxmox_virtual_environment_vm" "this" {
     for_each = each.value.cloud_init == null ? [] : [each.value.cloud_init]
     content {
       datastore_id = initialization.value.datastore_id
+      interface    = "ide0"
 
       dynamic "ip_config" {
         for_each = initialization.value.ipv4

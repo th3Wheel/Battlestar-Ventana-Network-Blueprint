@@ -64,13 +64,38 @@ Virtual machines and LXC containers are declared as two maps, `virtual_machines`
 `containers`, in your private values file. Each key is the guest's name. See
 `examples/guests.tfvars.example` for the shape. Inputs are checked before anything is
 planned: every guest must sit on a declared node, `vm_id` values must be unique across both
-maps, VLAN tags must be 1 to 4094, addresses must be `dhcp` or CIDR, and a pinned MAC
-address must be upper case. Every managed guest gets the `opentofu` tag.
+maps, VLAN tags must be 1 to 4094, addresses must be `dhcp` or IPv4 CIDR, and a pinned MAC
+address must be a unicast address in upper case. Every managed guest gets the `opentofu` tag.
 
-Existing guests that were made by hand must be imported before the first apply, or OpenTofu
-will try to create them again. Add an `import` block for each one in a file outside the
-repository, run `task opentofu:plan`, and check that the plan shows only imports and no
-replacements.
+Defaults worth knowing:
+
+- `protection` is on, so Proxmox refuses to delete a guest until you turn it off for that
+  guest.
+- Changing `node_name` migrates the guest to the other node instead of recreating it.
+- Shrinking a container's disk replaces the container. Always read the plan for
+  replacements before applying.
+- The QEMU guest agent is off. Turn on `agent_enabled` only for a VM whose image runs the
+  agent, or create and refresh will wait for it.
+- Cloud-init uses the `ide0` slot and an installer ISO uses `ide2`, so data disks must be
+  `scsi`, `virtio` or `sata`.
+
+## Importing guests made by hand
+
+Guests that already exist must be imported into state before the first apply, or OpenTofu
+will try to create them again. Add the guest to your values file, then import it by node and
+ID:
+
+```sh
+op run --env-file ~/.config/battlestar-ventana/opentofu.op.env -- task opentofu:init
+op run --env-file ~/.config/battlestar-ventana/opentofu.op.env -- \
+  tofu -chdir=infrastructure/proxmox/opentofu import \
+  -var-file="$HOME/.config/battlestar-ventana/proxmox.local.tfvars" \
+  'proxmox_virtual_environment_vm.this["app-vm-01"]' pve-node-01/4101
+```
+
+Use `proxmox_virtual_environment_container.this["name"]` for a container. Then run
+`task opentofu:plan` and adjust the values file until the plan shows no replacements. Small
+in-place changes, such as adding the `opentofu` tag, are expected.
 
 ## Adding a node to the cluster
 

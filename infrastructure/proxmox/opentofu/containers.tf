@@ -9,6 +9,7 @@ resource "proxmox_virtual_environment_container" "this" {
   start_on_boot = each.value.start_on_boot
   protection    = each.value.protection
   unprivileged  = each.value.unprivileged
+  migrate       = true
 
   operating_system {
     template_file_id = each.value.template_file_id

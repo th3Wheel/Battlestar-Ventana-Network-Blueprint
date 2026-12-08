@@ -51,11 +51,11 @@ variable "virtual_machines" {
     tags             = optional(list(string), [])
     started          = optional(bool, true)
     on_boot          = optional(bool, true)
-    protection       = optional(bool, false)
+    protection       = optional(bool, true)
     bios             = optional(string, "seabios")
     machine          = optional(string, "q35")
     os_type          = optional(string, "l26")
-    agent_enabled    = optional(bool, true)
+    agent_enabled    = optional(bool, false)
     clone_from_vm_id = optional(number)
     iso_file_id      = optional(string)
     cpu = object({
@@ -68,6 +68,7 @@ variable "virtual_machines" {
       interface    = string
       datastore_id = string
       size_gib     = number
+      file_format  = optional(string)
       discard      = optional(string, "on")
       iothread     = optional(bool, true)
       ssd          = optional(bool, true)
@@ -121,9 +122,9 @@ variable "virtual_machines" {
 
   validation {
     condition = alltrue(flatten([for vm in var.virtual_machines : [
-      for disk in vm.disks : can(regex("^(scsi|virtio|sata|ide)[0-9]+$", disk.interface)) && disk.size_gib >= 1
+      for disk in vm.disks : can(regex("^(scsi|virtio|sata)[0-9]+$", disk.interface)) && disk.size_gib >= 1
     ]]))
-    error_message = "Each disk needs an interface such as scsi0 or virtio0 and a size of at least 1 GiB."
+    error_message = "Each disk needs a scsi, virtio or sata interface, such as scsi0, and a size of at least 1 GiB. IDE slots are kept for the installer and cloud-init drives."
   }
 
   validation {
@@ -140,16 +141,21 @@ variable "virtual_machines" {
 
   validation {
     condition = alltrue(flatten([for vm in var.virtual_machines : [
-      for nic in vm.network : nic.mac_address == null ? true : can(regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$", nic.mac_address))
+      for nic in vm.network : nic.mac_address == null ? true : can(regex("^[0-9A-F][02468ACE](:[0-9A-F]{2}){5}$", nic.mac_address))
     ]]))
-    error_message = "mac_address must be six upper-case hex pairs separated by colons, the form Proxmox VE stores."
+    error_message = "mac_address must be a unicast address written as six upper-case hex pairs separated by colons, the form Proxmox VE stores."
   }
 
   validation {
     condition = alltrue(flatten([for vm in var.virtual_machines : vm.cloud_init == null ? [true] : [
-      for ip in vm.cloud_init.ipv4 : ip.address == "dhcp" || can(cidrhost(ip.address, 0))
+      for ip in vm.cloud_init.ipv4 : (ip.address == "dhcp" || can(cidrnetmask(ip.address))) && (ip.gateway == null || can(cidrnetmask("${ip.gateway}/32")))
     ]]))
-    error_message = "Each cloud-init ipv4 address must be \"dhcp\" or an address in CIDR form, such as 192.0.2.10/24."
+    error_message = "Each cloud-init ipv4 address must be \"dhcp\" or an IPv4 address in CIDR form, such as 192.0.2.10/24, and a gateway must be a plain IPv4 address."
+  }
+
+  validation {
+    condition     = alltrue([for vm in var.virtual_machines : vm.cloud_init == null ? true : (length(vm.cloud_init.ssh_public_keys) == 0 || vm.cloud_init.username != null)])
+    error_message = "cloud_init.ssh_public_keys needs cloud_init.username, the account the keys are installed for."
   }
 
   validation {
@@ -169,7 +175,7 @@ variable "containers" {
     tags             = optional(list(string), [])
     started          = optional(bool, true)
     start_on_boot    = optional(bool, true)
-    protection       = optional(bool, false)
+    protection       = optional(bool, true)
     unprivileged     = optional(bool, true)
     nesting          = optional(bool, false)
     cores            = number
@@ -241,16 +247,16 @@ variable "containers" {
 
   validation {
     condition = alltrue(flatten([for ct in var.containers : [
-      for nic in ct.network : nic.mac_address == null ? true : can(regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$", nic.mac_address))
+      for nic in ct.network : nic.mac_address == null ? true : can(regex("^[0-9A-F][02468ACE](:[0-9A-F]{2}){5}$", nic.mac_address))
     ]]))
-    error_message = "mac_address must be six upper-case hex pairs separated by colons, the form Proxmox VE stores."
+    error_message = "mac_address must be a unicast address written as six upper-case hex pairs separated by colons, the form Proxmox VE stores."
   }
 
   validation {
     condition = alltrue(flatten([for ct in var.containers : [
-      for nic in ct.network : nic.ipv4_address == "dhcp" || can(cidrhost(nic.ipv4_address, 0))
+      for nic in ct.network : (nic.ipv4_address == "dhcp" || can(cidrnetmask(nic.ipv4_address))) && (nic.ipv4_gateway == null || can(cidrnetmask("${nic.ipv4_gateway}/32")))
     ]]))
-    error_message = "Each ipv4_address must be \"dhcp\" or an address in CIDR form, such as 192.0.2.20/24."
+    error_message = "Each ipv4_address must be \"dhcp\" or an IPv4 address in CIDR form, such as 192.0.2.20/24, and ipv4_gateway must be a plain IPv4 address."
   }
 
   validation {
