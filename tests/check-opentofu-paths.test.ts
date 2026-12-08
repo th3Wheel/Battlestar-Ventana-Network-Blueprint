@@ -123,6 +123,18 @@ describe('checkPaths', () => {
     expect(problems[0]?.message).toContain('symlink');
   });
 
+  it('refuses a state path that exists but is not a regular file, such as /dev/null', () => {
+    const { repo, varFile } = sandbox();
+    const problems = checkPaths({ 'var-file': varFile, state: '/dev/null' }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+  });
+
+  it('refuses a plan path that is an existing folder', () => {
+    const { repo, home, varFile } = sandbox();
+    const problems = checkPaths({ 'var-file': varFile, state: join(home, 's.tfstate'), plan: home }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
+  });
+
   it('refuses a plan path that is the state file, so a plan cannot overwrite state', () => {
     const { repo, home, varFile } = sandbox();
     const state = join(home, 's.tfstate');
