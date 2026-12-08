@@ -41,3 +41,220 @@ variable "nodes" {
     error_message = "Each node name must be a valid host name label: letters, digits and hyphens, 1 to 63 characters, not starting or ending with a hyphen."
   }
 }
+
+variable "virtual_machines" {
+  description = "QEMU virtual machines keyed by guest name. Keep real entries in the private values file outside the repository."
+  type = map(object({
+    node_name        = string
+    vm_id            = number
+    description      = optional(string)
+    tags             = optional(list(string), [])
+    started          = optional(bool, true)
+    on_boot          = optional(bool, true)
+    protection       = optional(bool, false)
+    bios             = optional(string, "seabios")
+    machine          = optional(string, "q35")
+    os_type          = optional(string, "l26")
+    agent_enabled    = optional(bool, true)
+    clone_from_vm_id = optional(number)
+    iso_file_id      = optional(string)
+    cpu = object({
+      cores   = number
+      sockets = optional(number, 1)
+      type    = optional(string, "x86-64-v2-AES")
+    })
+    memory_mib = number
+    disks = list(object({
+      interface    = string
+      datastore_id = string
+      size_gib     = number
+      discard      = optional(string, "on")
+      iothread     = optional(bool, true)
+      ssd          = optional(bool, true)
+    }))
+    network = optional(list(object({
+      bridge      = string
+      vlan_id     = optional(number)
+      mac_address = optional(string)
+      model       = optional(string, "virtio")
+      firewall    = optional(bool, true)
+    })), [])
+    cloud_init = optional(object({
+      datastore_id = string
+      ipv4 = list(object({
+        address = string
+        gateway = optional(string)
+      }))
+      dns_domain      = optional(string)
+      dns_servers     = optional(list(string), [])
+      username        = optional(string)
+      ssh_public_keys = optional(list(string), [])
+    }))
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for name, vm in var.virtual_machines : can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name))])
+    error_message = "Each virtual machine key is its guest name and must be a lower-case host name label."
+  }
+
+  validation {
+    condition     = alltrue([for vm in var.virtual_machines : contains(var.nodes, vm.node_name)])
+    error_message = "Every virtual machine's node_name must be one of the declared nodes."
+  }
+
+  validation {
+    condition     = alltrue([for vm in var.virtual_machines : vm.vm_id >= 100 && vm.vm_id <= 999999999 && floor(vm.vm_id) == vm.vm_id])
+    error_message = "vm_id must be a whole number from 100 to 999999999."
+  }
+
+  validation {
+    condition     = alltrue([for vm in var.virtual_machines : vm.cpu.cores >= 1 && vm.cpu.sockets >= 1 && vm.memory_mib >= 256])
+    error_message = "Each virtual machine needs at least 1 core, 1 socket and 256 MiB of memory."
+  }
+
+  validation {
+    condition     = alltrue([for vm in var.virtual_machines : contains(["seabios", "ovmf"], vm.bios)])
+    error_message = "bios must be seabios or ovmf."
+  }
+
+  validation {
+    condition = alltrue(flatten([for vm in var.virtual_machines : [
+      for disk in vm.disks : can(regex("^(scsi|virtio|sata|ide)[0-9]+$", disk.interface)) && disk.size_gib >= 1
+    ]]))
+    error_message = "Each disk needs an interface such as scsi0 or virtio0 and a size of at least 1 GiB."
+  }
+
+  validation {
+    condition     = alltrue([for vm in var.virtual_machines : length(distinct([for disk in vm.disks : disk.interface])) == length(vm.disks)])
+    error_message = "A virtual machine cannot use the same disk interface twice."
+  }
+
+  validation {
+    condition = alltrue(flatten([for vm in var.virtual_machines : [
+      for nic in vm.network : nic.vlan_id == null ? true : (nic.vlan_id >= 1 && nic.vlan_id <= 4094)
+    ]]))
+    error_message = "vlan_id must be from 1 to 4094."
+  }
+
+  validation {
+    condition = alltrue(flatten([for vm in var.virtual_machines : [
+      for nic in vm.network : nic.mac_address == null ? true : can(regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$", nic.mac_address))
+    ]]))
+    error_message = "mac_address must be six upper-case hex pairs separated by colons, the form Proxmox VE stores."
+  }
+
+  validation {
+    condition = alltrue(flatten([for vm in var.virtual_machines : vm.cloud_init == null ? [true] : [
+      for ip in vm.cloud_init.ipv4 : ip.address == "dhcp" || can(cidrhost(ip.address, 0))
+    ]]))
+    error_message = "Each cloud-init ipv4 address must be \"dhcp\" or an address in CIDR form, such as 192.0.2.10/24."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for vm in var.virtual_machines : [for tag in vm.tags : can(regex("^[a-z0-9][a-z0-9_.-]*$", tag))]]))
+    error_message = "Tags must be lower case and use only letters, digits, underscores, dots and hyphens."
+  }
+}
+
+variable "containers" {
+  description = "LXC containers keyed by host name. Keep real entries in the private values file outside the repository."
+  type = map(object({
+    node_name        = string
+    vm_id            = number
+    template_file_id = string
+    os_type          = optional(string, "unmanaged")
+    description      = optional(string)
+    tags             = optional(list(string), [])
+    started          = optional(bool, true)
+    start_on_boot    = optional(bool, true)
+    protection       = optional(bool, false)
+    unprivileged     = optional(bool, true)
+    nesting          = optional(bool, false)
+    cores            = number
+    memory_mib       = number
+    swap_mib         = optional(number, 512)
+    disk = object({
+      datastore_id = string
+      size_gib     = number
+    })
+    network = optional(list(object({
+      bridge       = string
+      vlan_id      = optional(number)
+      mac_address  = optional(string)
+      firewall     = optional(bool, true)
+      ipv4_address = optional(string, "dhcp")
+      ipv4_gateway = optional(string)
+    })), [])
+    dns_domain      = optional(string)
+    dns_servers     = optional(list(string), [])
+    ssh_public_keys = optional(list(string), [])
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for name, ct in var.containers : can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name))])
+    error_message = "Each container key is its host name and must be a lower-case host name label."
+  }
+
+  validation {
+    condition     = alltrue([for ct in var.containers : contains(var.nodes, ct.node_name)])
+    error_message = "Every container's node_name must be one of the declared nodes."
+  }
+
+  validation {
+    condition     = alltrue([for ct in var.containers : ct.vm_id >= 100 && ct.vm_id <= 999999999 && floor(ct.vm_id) == ct.vm_id])
+    error_message = "vm_id must be a whole number from 100 to 999999999."
+  }
+
+  validation {
+    condition = length(distinct(concat(
+      [for vm in var.virtual_machines : vm.vm_id],
+      [for ct in var.containers : ct.vm_id],
+    ))) == length(var.virtual_machines) + length(var.containers)
+    error_message = "Every guest needs its own vm_id. Two guests, virtual machine or container, share one."
+  }
+
+  validation {
+    condition     = length(setintersection(keys(var.virtual_machines), keys(var.containers))) == 0
+    error_message = "A name cannot be both a virtual machine and a container."
+  }
+
+  validation {
+    condition     = alltrue([for ct in var.containers : ct.cores >= 1 && ct.memory_mib >= 64 && ct.swap_mib >= 0 && ct.disk.size_gib >= 1])
+    error_message = "Each container needs at least 1 core, 64 MiB of memory, a swap size of 0 or more and a disk of at least 1 GiB."
+  }
+
+  validation {
+    condition     = alltrue([for ct in var.containers : length(ct.network) <= 10])
+    error_message = "A container can have at most 10 network interfaces, eth0 to eth9."
+  }
+
+  validation {
+    condition = alltrue(flatten([for ct in var.containers : [
+      for nic in ct.network : nic.vlan_id == null ? true : (nic.vlan_id >= 1 && nic.vlan_id <= 4094)
+    ]]))
+    error_message = "vlan_id must be from 1 to 4094."
+  }
+
+  validation {
+    condition = alltrue(flatten([for ct in var.containers : [
+      for nic in ct.network : nic.mac_address == null ? true : can(regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$", nic.mac_address))
+    ]]))
+    error_message = "mac_address must be six upper-case hex pairs separated by colons, the form Proxmox VE stores."
+  }
+
+  validation {
+    condition = alltrue(flatten([for ct in var.containers : [
+      for nic in ct.network : nic.ipv4_address == "dhcp" || can(cidrhost(nic.ipv4_address, 0))
+    ]]))
+    error_message = "Each ipv4_address must be \"dhcp\" or an address in CIDR form, such as 192.0.2.20/24."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for ct in var.containers : [for tag in ct.tags : can(regex("^[a-z0-9][a-z0-9_.-]*$", tag))]]))
+    error_message = "Tags must be lower case and use only letters, digits, underscores, dots and hyphens."
+  }
+}
