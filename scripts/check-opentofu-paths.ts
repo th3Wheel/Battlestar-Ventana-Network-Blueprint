@@ -7,7 +7,7 @@
 // Every path must be absolute, because OpenTofu runs with -chdir and would resolve a relative
 // path, or an unexpanded ~, against the module folder instead. --var-file must exist and be a
 // regular file. --state and --plan may not exist yet; their nearest existing parent folder is
-// resolved instead. A symlink that points nowhere is refused, since OpenTofu would write through it.
+// resolved instead, and when they do exist they must be regular files too. A symlink that points nowhere is refused, since OpenTofu would write through it.
 //
 // Exit 0 every path is outside the repository, 1 a path is inside it or the values file is
 // missing, 2 bad arguments or the repository root could not be found: fail closed.
@@ -95,6 +95,12 @@ export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: s
       } else if (!statSync(resolved).isFile()) {
         problems.push({ role, path: resolved, message: 'The private values file is not a regular file.' });
       }
+    } else if (existsSync(resolved) && !statSync(resolved).isFile()) {
+      problems.push({
+        role,
+        path: resolved,
+        message: `The ${role} path already exists and is not a regular file, such as a folder or /dev/null, so OpenTofu could not keep it.`,
+      });
     }
   }
   if (problems.length === 0) problems.push(...collisions(paths));
