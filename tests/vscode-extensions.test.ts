@@ -65,7 +65,9 @@ describe('Markdown settings', () => {
 });
 
 // The Windows script runs under PowerShell, which GitHub's Linux runners have.
-const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0;
+// The stub `code` below is a shell script, so these tests don't run on Windows,
+// where PowerShell would find the real code.cmd and install into VS Code.
+const hasPwsh = process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0;
 
 describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
   // Runs a copy of the script next to the given manifest, with a stub `code`
@@ -92,7 +94,9 @@ describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
       } catch {
         // Nothing was installed.
       }
-      return { status: result.status, output: `${result.stdout}${result.stderr}`, installed };
+      // pwsh wraps long error lines with a "|" gutter; join them back up.
+      const output = `${result.stdout}${result.stderr}`.replace(/\s*\n\s*\|?\s*/g, ' ');
+      return { status: result.status, output, installed };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
