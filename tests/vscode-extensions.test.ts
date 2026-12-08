@@ -132,3 +132,46 @@ describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
     expect(installed).toEqual([]);
   });
 });
+
+describe('setup-wsl-node.sh shell activation', () => {
+  // Runs the script's add_activation function on its own, against a temp rc file.
+  const script = readFileSync(new URL('setup-wsl-node.sh', PROFILE), 'utf8');
+  const fn = /^add_activation\(\) \{\n[\s\S]*?^\}$/m.exec(script)?.[0];
+
+  function activate(initial: string | undefined, times = 1): string {
+    expect(fn, 'add_activation should be in setup-wsl-node.sh').toBeDefined();
+    const dir = mkdtempSync(join(tmpdir(), 'rc-'));
+    try {
+      const rc = join(dir, '.bashrc');
+      if (initial !== undefined) writeFileSync(rc, initial);
+      for (let i = 0; i < times; i++) {
+        const result = spawnSync('bash', ['-c', `${fn ?? ''}\nadd_activation "$1" bash`, 'bash', rc], {
+          encoding: 'utf8',
+        });
+        expect(result.status, result.stderr).toBe(0);
+      }
+      return readFileSync(rc, 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const line = 'eval "$(mise activate bash)"\n';
+
+  it('starts a new line when the file has no final line break', () => {
+    expect(activate("alias ll='ls -l'")).toBe(`alias ll='ls -l'\n${line}`);
+  });
+
+  it('adds no blank line when the file ends with a line break', () => {
+    expect(activate("alias ll='ls -l'\n")).toBe(`alias ll='ls -l'\n${line}`);
+  });
+
+  it('creates a missing file and handles an empty one', () => {
+    expect(activate(undefined)).toBe(line);
+    expect(activate('')).toBe(line);
+  });
+
+  it('adds the line only once', () => {
+    expect(activate("alias ll='ls -l'", 2)).toBe(`alias ll='ls -l'\n${line}`);
+  });
+});

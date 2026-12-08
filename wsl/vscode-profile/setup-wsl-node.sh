@@ -28,6 +28,10 @@ mise use --global node@26
 add_activation() {
   local rc="$1" shell="$2"
   if ! grep -q "mise activate $shell" "$rc" 2>/dev/null; then
+    # Start on a new line if the file doesn't end with one.
+    if [ -s "$rc" ] && [ -n "$(tail -c 1 "$rc")" ]; then
+      printf '\n' >>"$rc"
+    fi
     printf 'eval "$(mise activate %s)"\n' "$shell" >>"$rc"
   fi
 }
