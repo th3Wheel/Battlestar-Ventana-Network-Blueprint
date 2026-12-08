@@ -148,9 +148,9 @@ variable "virtual_machines" {
 
   validation {
     condition = alltrue(flatten([for vm in var.virtual_machines : vm.cloud_init == null ? [true] : [
-      for ip in vm.cloud_init.ipv4 : (ip.address == "dhcp" || can(cidrnetmask(ip.address))) && (ip.gateway == null || can(cidrnetmask("${ip.gateway}/32")))
+      for ip in vm.cloud_init.ipv4 : ip.address == "dhcp" ? ip.gateway == null : can(cidrnetmask(ip.address)) && (ip.gateway == null || can(cidrnetmask("${ip.gateway}/32")))
     ]]))
-    error_message = "Each cloud-init ipv4 address must be \"dhcp\" or an IPv4 address in CIDR form, such as 192.0.2.10/24, and a gateway must be a plain IPv4 address."
+    error_message = "Each cloud-init ipv4 address must be \"dhcp\" or an IPv4 address in CIDR form, such as 192.0.2.10/24. A gateway must be a plain IPv4 address and must be left out when the address is \"dhcp\"."
   }
 
   validation {
@@ -249,9 +249,9 @@ variable "containers" {
 
   validation {
     condition = alltrue(flatten([for ct in var.containers : [
-      for nic in ct.network : (nic.ipv4_address == "dhcp" || can(cidrnetmask(nic.ipv4_address))) && (nic.ipv4_gateway == null || can(cidrnetmask("${nic.ipv4_gateway}/32")))
+      for nic in ct.network : nic.ipv4_address == "dhcp" ? nic.ipv4_gateway == null : can(cidrnetmask(nic.ipv4_address)) && (nic.ipv4_gateway == null || can(cidrnetmask("${nic.ipv4_gateway}/32")))
     ]]))
-    error_message = "Each ipv4_address must be \"dhcp\" or an IPv4 address in CIDR form, such as 192.0.2.20/24, and ipv4_gateway must be a plain IPv4 address."
+    error_message = "Each ipv4_address must be \"dhcp\" or an IPv4 address in CIDR form, such as 192.0.2.20/24. ipv4_gateway must be a plain IPv4 address and must be left out when ipv4_address is \"dhcp\"."
   }
 
   validation {

@@ -955,6 +955,52 @@ run "vm_bad_gateway_is_rejected" {
   expect_failures = [var.virtual_machines]
 }
 
+run "vm_dhcp_with_gateway_is_rejected" {
+  command = plan
+
+  variables {
+    virtual_machines = {
+      app-vm-01 = {
+        node_name = "pve-node-02"
+        vm_id     = 4101
+        cpu = {
+          cores = 2
+        }
+        memory_mib = 4096
+        disks = [
+          {
+            interface    = "scsi0"
+            datastore_id = "local-lvm"
+            size_gib     = 32
+          },
+        ]
+        network = [
+          {
+            bridge  = "vmbr0"
+            vlan_id = 20
+          },
+        ]
+        cloud_init = {
+          datastore_id = "local-lvm"
+          ipv4 = [
+            {
+              address = "dhcp"
+              gateway = "192.0.2.1"
+            },
+          ]
+          username = "admin"
+          ssh_public_keys = [
+            "ssh-ed25519 AAAA-placeholder user@example.invalid",
+          ]
+        }
+      }
+    }
+    containers = {}
+  }
+
+  expect_failures = [var.virtual_machines]
+}
+
 run "vm_upper_case_tag_is_rejected" {
   command = plan
 
@@ -1591,6 +1637,37 @@ run "container_bad_gateway_is_rejected" {
             vlan_id      = 30
             ipv4_address = "192.0.2.20/24"
             ipv4_gateway = "gateway.example.invalid"
+          },
+        ]
+      }
+    }
+  }
+
+  expect_failures = [var.containers]
+}
+
+run "container_dhcp_with_gateway_is_rejected" {
+  command = plan
+
+  variables {
+    virtual_machines = {}
+    containers = {
+      app-ct-01 = {
+        node_name        = "pve-node-02"
+        vm_id            = 4201
+        template_file_id = "local:vztmpl/example-template.tar.zst"
+        cores            = 1
+        memory_mib       = 512
+        disk = {
+          datastore_id = "local-lvm"
+          size_gib     = 8
+        }
+        network = [
+          {
+            bridge       = "vmbr0"
+            vlan_id      = 30
+            ipv4_address = "dhcp"
+            ipv4_gateway = "192.0.2.1"
           },
         ]
       }
