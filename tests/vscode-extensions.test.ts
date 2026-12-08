@@ -1,4 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse, type ParseError } from 'jsonc-parser';
 import { describe, expect, it } from 'vitest';
 
@@ -48,5 +52,79 @@ describe('VS Code extension placement', () => {
 
   it('no longer copies every extension to every remote', () => {
     expect(settings).not.toHaveProperty('remote.defaultExtensionsIfInstalledLocally');
+  });
+});
+
+describe('Markdown settings', () => {
+  it('leaves Markdown notes unformatted on save', () => {
+    expect(settings['[markdown]']).toMatchObject({
+      'editor.formatOnSave': false,
+      'files.trimTrailingWhitespace': false,
+    });
+  });
+});
+
+// The Windows script runs under PowerShell, which GitHub's Linux runners have.
+const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0;
+
+describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
+  // Runs a copy of the script next to the given manifest, with a stub `code`
+  // that records each install instead of touching VS Code.
+  function run(manifest: string | undefined) {
+    const dir = mkdtempSync(join(tmpdir(), 'win-ext-'));
+    try {
+      copyFileSync(
+        fileURLToPath(new URL('install-windows-extensions.ps1', PROFILE)),
+        join(dir, 'install-windows-extensions.ps1')
+      );
+      if (manifest !== undefined) writeFileSync(join(dir, 'vscode-extensions.json'), manifest);
+      const log = join(dir, 'installed.log');
+      writeFileSync(join(dir, 'code'), `#!/bin/sh\necho "$2" >> '${log}'\n`);
+      chmodSync(join(dir, 'code'), 0o755);
+      const result = spawnSync(
+        'pwsh',
+        ['-NoProfile', '-NonInteractive', '-File', join(dir, 'install-windows-extensions.ps1')],
+        { encoding: 'utf8', env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH ?? ''}` } }
+      );
+      let installed: string[] = [];
+      try {
+        installed = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+      } catch {
+        // Nothing was installed.
+      }
+      return { status: result.status, output: `${result.stdout}${result.stderr}`, installed };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('installs only the "windows" entries', () => {
+    const real = readFileSync(new URL('vscode-extensions.json', PROFILE), 'utf8');
+    const { status, installed } = run(real);
+    expect(status).toBe(0);
+    const windows = manifest.extensions.filter((e) => e.where.includes('windows')).map((e) => e.id);
+    expect(installed).toEqual(windows);
+  });
+
+  it('fails when the manifest is missing', () => {
+    const { status, output, installed } = run(undefined);
+    expect(status).toBe(1);
+    expect(output).toContain("Couldn't read");
+    expect(installed).toEqual([]);
+  });
+
+  it('fails when the manifest is not valid JSON', () => {
+    const { status, output, installed } = run('{ "extensions": [');
+    expect(status).toBe(1);
+    expect(output).toContain("Couldn't read");
+    expect(installed).toEqual([]);
+  });
+
+  it('fails when the manifest lists no Windows extensions', () => {
+    const onlyWsl = JSON.stringify({ extensions: [{ id: 'charliermarsh.ruff', where: ['wsl'], why: 'test' }] });
+    const { status, output, installed } = run(onlyWsl);
+    expect(status).toBe(1);
+    expect(output).toContain('lists no Windows extensions');
+    expect(installed).toEqual([]);
   });
 });

@@ -95,7 +95,7 @@ What the settings do:
 - **Prettier formats YAML, Home Assistant included.** It's the formatter for JavaScript, TypeScript, JSON, CSS, SCSS, HTML and YAML, plus the `home-assistant` language mode that the Home Assistant Config Helper extension gives HA files.
   Prettier keeps tags such as `!secret` and `!include` and leaves Jinja templates inside strings alone.
   This repo's CI already checks YAML with Prettier, so saving in the editor gives the same result.
-  TOML, shell scripts and Markdown notes are left alone.
+  TOML and shell scripts are left alone, and format-on-save is off for Markdown, so notes are saved as you wrote them.
 - **Home Assistant and ESPHome tags.** `yaml.customTags` tells the Red Hat YAML extension about `!secret`, `!env_var`, `!input`, the `!include` family and ESPHome's `!lambda`, `!extend` and `!remove`, so it stops marking them as unknown tags.
 - **TypeScript 7 in the editor.** `js/ts.experimental.useTsgo` switches JavaScript and TypeScript to the native TypeScript 7 language server from the TypeScript 7 extension (`TypeScriptTeam.native-preview`). To go back to the built-in one, run **Disable TypeScript 7 Language Server**.
 - **Python keeps ruff and ty.** The `[python]` block uses Ruff as formatter and fixer, and ty is the language server with Pylance off.

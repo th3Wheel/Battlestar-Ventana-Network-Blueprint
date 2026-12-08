@@ -57,8 +57,12 @@
     "!extend scalar",
     "!remove scalar",
   ],
-  // Keep Markdown hard line breaks (two trailing spaces).
-  "[markdown]": { "files.trimTrailingWhitespace": false },
+  // Leave Markdown notes as written: no formatting on save, and keep
+  // hard line breaks (two trailing spaces).
+  "[markdown]": {
+    "editor.formatOnSave": false,
+    "files.trimTrailingWhitespace": false,
+  },
 
   // ---------- TypeScript 7 in the editor ----------
   // Use the native TypeScript 7 language server (extension

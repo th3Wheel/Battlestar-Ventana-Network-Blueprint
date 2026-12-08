@@ -9,11 +9,21 @@ if (-not (Get-Command code -ErrorAction SilentlyContinue)) {
 }
 
 $manifest = Join-Path $PSScriptRoot 'vscode-extensions.json'
+try {
+    $entries = (Get-Content -Raw -Encoding UTF8 -ErrorAction Stop $manifest | ConvertFrom-Json -ErrorAction Stop).extensions
+} catch {
+    Write-Error "Couldn't read ${manifest}: $($_.Exception.Message)"
+    exit 1
+}
 $extensions = @(
-    (Get-Content -Raw -Encoding UTF8 $manifest | ConvertFrom-Json).extensions |
+    $entries |
         Where-Object { $_.where -contains 'windows' } |
         ForEach-Object { $_.id }
 )
+if ($extensions.Count -eq 0) {
+    Write-Error "$manifest lists no Windows extensions."
+    exit 1
+}
 
 $failed = @()
 foreach ($id in $extensions) {
