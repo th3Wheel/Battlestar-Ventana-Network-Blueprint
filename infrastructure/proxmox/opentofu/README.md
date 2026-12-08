@@ -14,8 +14,10 @@ outside the repository, and state and plans are written outside it too.
 | API token            | `PROXMOX_VE_API_TOKEN` (from 1Password via `op run`)          |                      |
 | State passphrase     | `TF_VAR_state_passphrase` (from 1Password via `op run`)       |                      |
 
-`task opentofu:guard` refuses to run if any of the first three paths resolves inside the
-repository, symlinks included. `.gitignore` and the local-files policy also reject
+Overrides must be absolute paths. `task opentofu:guard` refuses a relative path, a literal
+`~`, a broken symlink, or any path that resolves inside the repository. `plan` and `apply`
+run `init` first, so a state path that changed since the last `init` stops with an error
+instead of starting from empty state. `.gitignore` and the local-files policy also reject
 `*.tfvars`, `*.tfplan`, `*.tfstate` and `.terraform/`.
 
 State and plans are encrypted with AES-GCM using a key derived from the passphrase.
