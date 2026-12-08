@@ -56,6 +56,20 @@ op run --env-file ~/.config/battlestar-ventana/opentofu.op.env -- task opentofu:
 `plan` reads the cluster and writes a saved plan. Read it before `apply`. `apply` asks for
 confirmation, applies exactly that saved plan and then deletes it.
 
+## Defining guests
+
+Virtual machines and LXC containers are declared as two maps, `virtual_machines` and
+`containers`, in your private values file. Each key is the guest's name. See
+`examples/guests.tfvars.example` for the shape. Inputs are checked before anything is
+planned: every guest must sit on a declared node, `vm_id` values must be unique across both
+maps, VLAN tags must be 1 to 4094, addresses must be `dhcp` or CIDR, and a pinned MAC
+address must be upper case. Every managed guest gets the `opentofu` tag.
+
+Existing guests that were made by hand must be imported before the first apply, or OpenTofu
+will try to create them again. Add an `import` block for each one in a file outside the
+repository, run `task opentofu:plan`, and check that the plan shows only imports and no
+replacements.
+
 ## Adding a node to the cluster
 
 Joining a node is done on the node itself, not in OpenTofu:

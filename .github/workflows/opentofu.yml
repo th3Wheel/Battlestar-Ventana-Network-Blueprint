@@ -70,6 +70,9 @@ jobs:
       - name: Run tests against the mocked provider
         run: tofu test
 
+      - name: Plan the placeholder examples against the mocked provider
+        run: tofu test -test-directory=examples/tests -var-file=examples/proxmox.tfvars.example -var-file=examples/guests.tfvars.example
+
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
         with:
