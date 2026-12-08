@@ -124,6 +124,30 @@ describe('the repository policy', () => {
     }
   );
 
+  it.each([
+    'infrastructure/proxmox/opentofu/proxmox.tfvars',
+    'infrastructure/proxmox/opentofu/terraform.tfvars.json',
+    'infrastructure/proxmox/opentofu/optiplex.auto.tfvars',
+    'infrastructure/proxmox/opentofu/node.tfplan',
+    'infrastructure/proxmox/opentofu/.terraform/terraform.tfstate',
+    'infrastructure/proxmox/opentofu/.terraform/providers/registry.opentofu.org/bpg/proxmox/0.125.1/linux_amd64/terraform-provider-proxmox_v0.125.1',
+  ])('forbids OpenTofu values files, saved plans and the working directory: %s', (file) => {
+    expect(findViolations([file], real)).toHaveLength(1);
+  });
+
+  it('keeps OpenTofu templates, tests and the provider lock file trackable', () => {
+    expect(
+      findViolations(
+        [
+          'infrastructure/proxmox/opentofu/examples/optiplex.tfvars.example',
+          'infrastructure/proxmox/opentofu/tests/guests.tftest.hcl',
+          'infrastructure/proxmox/opentofu/.terraform.lock.hcl',
+        ],
+        real
+      )
+    ).toEqual([]);
+  });
+
   it('is satisfied by every file tracked in the repository', () => {
     expect(findViolations(trackedFiles(), real)).toEqual([]);
   });
