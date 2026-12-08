@@ -10,6 +10,10 @@
     { "pattern": ".idea/**", "reason": "Per-developer IDE state." },
     { "pattern": ".worktrees/**", "reason": "Local git worktrees." },
     {
+      "pattern": "**/wled-backup/info.json",
+      "reason": "WLED /json/info dump: the controller's real MAC, the access point's BSSID and a device ID. The backup scripts regenerate it."
+    },
+    {
       "pattern": "**/.env*",
       "reason": "Secrets for one machine (.env, .env.production, .envrc, .envbackup, ...); only the .env.example template may be tracked."
     },

@@ -263,7 +263,7 @@ hypervisor_management:
       mgmt_ip_target: '10.76.40.11'
       mgmt_bridge: vmbr0
       mgmt_vlan_id: 40
-      mgmt_mac: '00:23:24:f1:00:96'
+      mgmt_mac: '00:00:5E:00:53:11' # placeholder; real value kept outside the repo
       conversion_status: converted
 
     - hostname: AzureDefiant
@@ -273,7 +273,7 @@ hypervisor_management:
       mgmt_ip_target: '10.76.40.12'
       mgmt_bridge: vmbr0
       mgmt_vlan_id: 40
-      mgmt_mac: '40:8d:5c:f6:1e:ef'
+      mgmt_mac: '00:00:5E:00:53:15' # placeholder; real value kept outside the repo
       conversion_status: converted
       conversion_note: 'Target IP follows canonical inventory reservation.'
 
