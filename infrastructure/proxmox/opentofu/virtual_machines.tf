@@ -100,9 +100,9 @@ resource "proxmox_virtual_environment_vm" "this" {
       }
 
       dynamic "user_account" {
-        for_each = initialization.value.username == null ? [] : [initialization.value.username]
+        for_each = initialization.value.username == null && length(initialization.value.ssh_public_keys) == 0 ? [] : [true]
         content {
-          username = user_account.value
+          username = initialization.value.username
           keys     = initialization.value.ssh_public_keys
         }
       }

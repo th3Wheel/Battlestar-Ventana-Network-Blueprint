@@ -154,11 +154,6 @@ variable "virtual_machines" {
   }
 
   validation {
-    condition     = alltrue([for vm in var.virtual_machines : vm.cloud_init == null ? true : (length(vm.cloud_init.ssh_public_keys) == 0 || vm.cloud_init.username != null)])
-    error_message = "cloud_init.ssh_public_keys needs cloud_init.username, the account the keys are installed for."
-  }
-
-  validation {
     condition     = alltrue(flatten([for vm in var.virtual_machines : [for tag in vm.tags : can(regex("^[a-z0-9][a-z0-9_.-]*$", tag))]]))
     error_message = "Tags must be lower case and use only letters, digits, underscores, dots and hyphens."
   }

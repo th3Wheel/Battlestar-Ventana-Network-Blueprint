@@ -116,3 +116,29 @@ run "upper_case_mac_is_passed_through" {
     error_message = "A pinned MAC address should reach the container's interface."
   }
 }
+
+run "ssh_keys_without_a_user_still_reach_the_vm" {
+  command = plan
+
+  variables {
+    virtual_machines = {
+      app-vm-01 = {
+        node_name  = "pve-node-02"
+        vm_id      = 4101
+        cpu        = { cores = 2 }
+        memory_mib = 4096
+        disks      = [{ interface = "scsi0", datastore_id = "local-lvm", size_gib = 32 }]
+        cloud_init = {
+          datastore_id    = "local-lvm"
+          ipv4            = [{ address = "dhcp" }]
+          ssh_public_keys = ["ssh-ed25519 AAAA-placeholder user@example.invalid"]
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = proxmox_virtual_environment_vm.this["app-vm-01"].initialization[0].user_account[0].keys == tolist(["ssh-ed25519 AAAA-placeholder user@example.invalid"])
+    error_message = "SSH keys given without a user name should still be installed for the image's default user."
+  }
+}

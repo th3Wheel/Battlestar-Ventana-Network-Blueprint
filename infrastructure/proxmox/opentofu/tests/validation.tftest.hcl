@@ -1004,51 +1004,6 @@ run "vm_upper_case_tag_is_rejected" {
   expect_failures = [var.virtual_machines]
 }
 
-run "ssh_keys_without_username_are_rejected" {
-  command = plan
-
-  variables {
-    virtual_machines = {
-      app-vm-01 = {
-        node_name = "pve-node-02"
-        vm_id     = 4101
-        cpu = {
-          cores = 2
-        }
-        memory_mib = 4096
-        disks = [
-          {
-            interface    = "scsi0"
-            datastore_id = "local-lvm"
-            size_gib     = 32
-          },
-        ]
-        network = [
-          {
-            bridge  = "vmbr0"
-            vlan_id = 20
-          },
-        ]
-        cloud_init = {
-          datastore_id = "local-lvm"
-          ipv4 = [
-            {
-              address = "192.0.2.10/24"
-              gateway = "192.0.2.1"
-            },
-          ]
-          ssh_public_keys = [
-            "ssh-ed25519 AAAA-placeholder user@example.invalid",
-          ]
-        }
-      }
-    }
-    containers = {}
-  }
-
-  expect_failures = [var.virtual_machines]
-}
-
 run "container_name_with_capitals_is_rejected" {
   command = plan
 
