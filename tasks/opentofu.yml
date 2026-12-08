@@ -22,8 +22,9 @@ tasks:
     cmds:
       - |
         {{.PATHS_SH}}
-        mkdir -p "$(dirname "$STATE")"
-        chmod 700 "$(dirname "$STATE")"
+        for dir in "$(dirname "$STATE")" "$(dirname "$PLAN")"; do
+          if [ ! -d "$dir" ]; then mkdir -p "$dir" && chmod 700 "$dir"; fi
+        done
         tofu -chdir={{.TOFU_DIR}} init -input=false -lockfile=readonly -backend-config="path=$STATE"
 
   plan:

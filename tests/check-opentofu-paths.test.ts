@@ -57,8 +57,7 @@ describe('checkPaths', () => {
 
   it('refuses a state file that does not exist yet but would be created in the repository', () => {
     const { repo, home, varFile } = sandbox();
-    const problems = checkPaths(
-      { 'var-file': varFile, state: join(repo, 'new', 'deeper', 'terraform.tfstate') }, repo);
+    const problems = checkPaths({ 'var-file': varFile, state: join(repo, 'new', 'deeper', 'terraform.tfstate') }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
   });
 
@@ -83,7 +82,9 @@ describe('checkPaths', () => {
   it('refuses a plan inside the repository', () => {
     const { repo, home, varFile } = sandbox();
     const problems = checkPaths(
-      { 'var-file': varFile, state: join(home, 's.tfstate'), plan: join(repo, 'proxmox.tfplan') }, repo);
+      { 'var-file': varFile, state: join(home, 's.tfstate'), plan: join(repo, 'proxmox.tfplan') },
+      repo
+    );
     expect(problems.map((p) => p.role)).toEqual(['plan']);
   });
 
@@ -120,6 +121,21 @@ describe('checkPaths', () => {
     const problems = checkPaths({ 'var-file': varFile, state: link }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
     expect(problems[0]?.message).toContain('symlink');
+  });
+
+  it('refuses a plan path that is the state file, so a plan cannot overwrite state', () => {
+    const { repo, home, varFile } = sandbox();
+    const state = join(home, 's.tfstate');
+    const problems = checkPaths({ 'var-file': varFile, state, plan: state }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
+  });
+
+  it('refuses a plan path that links to the values file', () => {
+    const { base, repo, varFile } = sandbox();
+    const link = join(base, 'plan-link');
+    symlinkSync(varFile, link);
+    const problems = checkPaths({ 'var-file': varFile, state: join(base, 's.tfstate'), plan: link }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
   });
 
   it('refuses an empty path', () => {

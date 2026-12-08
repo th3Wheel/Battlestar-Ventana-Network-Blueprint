@@ -54,10 +54,7 @@ export function isInside(child: string, parent: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-export function checkPaths(
-  paths: Partial<Record<PathRole, string>>,
-  repoRoot: string
-): PathProblem[] {
+export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: string): PathProblem[] {
   const root = realpathSync(repoRoot);
   const problems: PathProblem[] = [];
   for (const role of ['var-file', 'state', 'plan'] as const) {
@@ -98,6 +95,26 @@ export function checkPaths(
       } else if (!statSync(resolved).isFile()) {
         problems.push({ role, path: resolved, message: 'The private values file is not a regular file.' });
       }
+    }
+  }
+  if (problems.length === 0) problems.push(...collisions(paths));
+  return problems;
+}
+
+// Two roles that resolve to the same file would let a saved plan overwrite the state or the
+// values file, so each role must point somewhere of its own.
+function collisions(paths: Partial<Record<PathRole, string>>): PathProblem[] {
+  const seen = new Map<string, PathRole>();
+  const problems: PathProblem[] = [];
+  for (const role of ['var-file', 'state', 'plan'] as const) {
+    const given = paths[role];
+    if (given === undefined) continue;
+    const resolved = resolveThroughLinks(given) ?? given;
+    const other = seen.get(resolved);
+    if (other !== undefined) {
+      problems.push({ role, path: resolved, message: `The ${role} path is the same file as the ${other} path.` });
+    } else {
+      seen.set(resolved, role);
     }
   }
   return problems;
