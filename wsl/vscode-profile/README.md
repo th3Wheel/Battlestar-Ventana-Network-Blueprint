@@ -120,11 +120,11 @@ It's safe to run again.
 ### 2.2 Connect once and install the WSL extensions
 
 1. In WSL, make a folder for your projects: `mkdir -p ~/code`.
-2. Open it from Windows. In PowerShell, run `code --remote wsl+<distro> /home/<you>/code`, with your distro name from `wsl -l -q` and your WSL user name. Or in Visual Studio Code, run **WSL: Connect to WSL** (**WSL: Connect to WSL using Distro** if it isn't your default distro), then **File > Open Folder** and pick `~/code`. The bottom-left corner should show **WSL: _distro_**.
+2. Open it from Windows. In PowerShell, run `code --remote wsl+<distro> /home/<you>/code`, with your distro name from `wsl -l -v` (the default has a `*`) and your WSL username. Or in Visual Studio Code, run **WSL: Connect to WSL** (**WSL: Connect to WSL using Distro** if it isn't your default distro), then **File > Open Folder** and pick `~/code`. The bottom-left corner should show **WSL: _distro_**.
 
    Don't run `code .` in a plain WSL terminal for this: the canonical `wsl.conf` sets `appendWindowsPath=false`, so the Windows `code` command isn't on the path there. Inside a Visual Studio Code WSL window's terminal, `code` works.
 
-3. In that window's terminal, install the extensions marked `wsl`. It skips any already there, so it's safe to run again:
+3. In that window's terminal (**Terminal > New Terminal**), install the extensions marked `wsl`. It skips any already there, so it's safe to run again:
 
    ```bash
    bash ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/install-wsl-extensions.sh
