@@ -119,14 +119,18 @@ It's safe to run again.
 
 ### 2.2 Connect once and install the WSL extensions
 
-1. In WSL: `mkdir -p ~/code && cd ~/code && code .`. The bottom-left corner should show **WSL: _distro_**.
-2. In that window's terminal, install the extensions marked `wsl`. It skips any already there, so it's safe to run again:
+1. In WSL, make a folder for your projects: `mkdir -p ~/code`.
+2. Open it from Windows. In PowerShell, run `code --remote wsl+<distro> /home/<you>/code`, with your distro name from `wsl -l -q` and your WSL user name. Or in Visual Studio Code, run **WSL: Connect to WSL** (**WSL: Connect to WSL using Distro** if it isn't your default distro), then **File > Open Folder** and pick `~/code`. The bottom-left corner should show **WSL: _distro_**.
+
+   Don't run `code .` in a plain WSL terminal for this: the canonical `wsl.conf` sets `appendWindowsPath=false`, so the Windows `code` command isn't on the path there. Inside a Visual Studio Code WSL window's terminal, `code` works.
+
+3. In that window's terminal, install the extensions marked `wsl`. It skips any already there, so it's safe to run again:
 
    ```bash
    bash ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/install-wsl-extensions.sh
    ```
 
-3. Open the Extensions view. Under **WSL: _distro_ - Installed** you should see TypeScript 7, ESLint, Prettier, YAML, Python, Python Debugger, Python Environments, Ruff and ty.
+4. Open the Extensions view. Under **WSL: _distro_ - Installed** you should see TypeScript 7, ESLint, Prettier, YAML, Python, Python Debugger, Python Environments, Ruff and ty.
 
 ### 2.3 Add the WSL-only setting
 
@@ -136,7 +140,7 @@ In the WSL window, run **Preferences: Open Remote Settings (JSON) (WSL: _distro_
 
 ### 3.1 TypeScript project
 
-From a WSL terminal:
+In a terminal of a Visual Studio Code WSL window (**Terminal > New Terminal**), where `code` works:
 
 ```bash
 cp -r ~/Battlestar-Ventana-Network-Blueprint/wsl/vscode-profile/starter-ts ~/code/my-app
@@ -208,6 +212,7 @@ This repo's own `.vscode/settings.json` already uses Prettier as its default for
 - **Format on save uses the wrong formatter.** A project's `.vscode/settings.json` or another formatter extension overrides it. Run **Format Document With... > Configure Default Formatter**.
 - **An extension didn't appear in WSL.** Check that it has `wsl` in `vscode-extensions.json`, then run `install-wsl-extensions.sh` from a terminal in a Visual Studio Code WSL window. "No Visual Studio Code server found in WSL" means Visual Studio Code hasn't connected to this distro yet.
 - **Python or TypeScript extensions turned up on an SSH host.** An older copy of this profile, or another setting, still has `remote.defaultExtensionsIfInstalledLocally`. Delete it from User settings, then uninstall the extras on that host from the Extensions view.
+- **`code: command not found` in WSL.** The canonical `wsl.conf` sets `appendWindowsPath=false`, so the Windows `code` command isn't on the path in a plain WSL terminal. Open the folder from Windows as in 2.2, or use the terminal inside a Visual Studio Code WSL window.
 - **`node` not found after `setup-wsl-node.sh`.** Open a new terminal, or run `source ~/.bashrc`, so mise's activation line runs.
 - **Typed lint is slow on big projects.** Typed rules need the TypeScript 6 program. If it drags, switch `strictTypeChecked` and `stylisticTypeChecked` to `strict` and `stylistic` and drop the `parserOptions` block. Type checking itself stays on TypeScript 7.
 - **Files show as fully changed in Git after editing on Windows.** CRLF crept in. `files.eol` covers new files and `.gitattributes` covers Git; run `npm run format` to convert old ones.
