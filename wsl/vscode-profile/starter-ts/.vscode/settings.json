@@ -1,0 +1,6 @@
+{
+  // Point the TypeScript 7 language server at this project's own TypeScript 7,
+  // which package.json installs under the name @typescript/native. The plain
+  // "typescript" name holds TypeScript 6 for typescript-eslint.
+  "js/ts.tsdk.path": "./node_modules/@typescript/native"
+}

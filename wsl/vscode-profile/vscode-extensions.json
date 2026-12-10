@@ -1,0 +1,55 @@
+{
+  "$schema": "./vscode-extensions.schema.json",
+  "extensions": [
+    {
+      "id": "ms-vscode-remote.remote-wsl",
+      "where": ["windows"],
+      "why": "Opens WSL folders; runs on the Windows side."
+    },
+    {
+      "id": "dbaeumer.vscode-eslint",
+      "where": ["windows", "wsl"],
+      "why": "ESLint, the linter for JavaScript and TypeScript."
+    },
+    {
+      "id": "esbenp.prettier-vscode",
+      "where": ["windows", "wsl", "ssh"],
+      "why": "Formats on save, including Home Assistant YAML on the Home Assistant host."
+    },
+    {
+      "id": "TypeScriptTeam.native-preview",
+      "where": ["windows", "wsl"],
+      "why": "TypeScript 7 language service in the editor."
+    },
+    {
+      "id": "redhat.vscode-yaml",
+      "where": ["windows", "wsl", "ssh"],
+      "why": "YAML validation with the Home Assistant and ESPHome tags."
+    },
+    {
+      "id": "ms-python.python",
+      "where": ["wsl"],
+      "why": "Python support; Python projects live in WSL."
+    },
+    {
+      "id": "ms-python.debugpy",
+      "where": ["wsl"],
+      "why": "Python debugger."
+    },
+    {
+      "id": "ms-python.vscode-python-envs",
+      "where": ["wsl"],
+      "why": "Picks the uv virtual environment."
+    },
+    {
+      "id": "charliermarsh.ruff",
+      "where": ["wsl"],
+      "why": "Ruff linter and formatter for Python."
+    },
+    {
+      "id": "astral-sh.ty",
+      "where": ["wsl"],
+      "why": "ty type checker for Python."
+    }
+  ]
+}
