@@ -6,11 +6,14 @@
 //
 // Every path must be absolute, because OpenTofu runs with -chdir and would resolve a relative
 // path, or an unexpanded ~, against the module folder instead. --var-file must exist and be a
-// regular file. --state and --plan may not exist yet; their nearest existing parent folder is
-// resolved instead, and when they do exist they must be regular files too. A symlink that points nowhere is refused, since OpenTofu would write through it.
+// regular file that only its owner can read or write (not checked on Windows). --state and
+// --plan may not exist yet; their nearest existing parent folder is resolved instead, and when
+// they do exist they must be regular files too. A symlink that points nowhere is refused,
+// since OpenTofu would write through it.
 //
-// Exit 0 every path is outside the repository, 1 a path is inside it or the values file is
-// missing, 2 bad arguments or the repository root could not be found: fail closed.
+// Exit 0 every path passes, 1 a path is inside the repository, two roles are the same file,
+// or the values file is missing or open to other users, 2 bad arguments or the repository
+// root could not be found: fail closed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -94,6 +97,12 @@ export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: s
         });
       } else if (!statSync(resolved).isFile()) {
         problems.push({ role, path: resolved, message: 'The private values file is not a regular file.' });
+      } else if (process.platform !== 'win32' && (statSync(resolved).mode & 0o077) !== 0) {
+        problems.push({
+          role,
+          path: resolved,
+          message: `The private values file is open to other users. Run: chmod 600 "${resolved}"`,
+        });
       }
     } else if (existsSync(resolved) && !statSync(resolved).isFile()) {
       problems.push({
@@ -108,7 +117,14 @@ export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: s
 }
 
 // Two roles that resolve to the same file would let a saved plan overwrite the state or the
-// values file, so each role must point somewhere of its own.
+// values file, so each role must point somewhere of its own. Files that already exist are
+// compared by device and inode as well, so two hard links to one file count as the same file.
+function fileIdentity(resolved: string): string {
+  if (!existsSync(resolved)) return `path:${resolved}`;
+  const stats = statSync(resolved, { bigint: true });
+  return `inode:${stats.dev}:${stats.ino}`;
+}
+
 function collisions(paths: Partial<Record<PathRole, string>>): PathProblem[] {
   const seen = new Map<string, PathRole>();
   const problems: PathProblem[] = [];
@@ -116,11 +132,12 @@ function collisions(paths: Partial<Record<PathRole, string>>): PathProblem[] {
     const given = paths[role];
     if (given === undefined) continue;
     const resolved = resolveThroughLinks(given) ?? given;
-    const other = seen.get(resolved);
+    const identity = fileIdentity(resolved);
+    const other = seen.get(identity);
     if (other !== undefined) {
       problems.push({ role, path: resolved, message: `The ${role} path is the same file as the ${other} path.` });
     } else {
-      seen.set(resolved, role);
+      seen.set(identity, role);
     }
   }
   return problems;

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ function sandbox() {
   mkdirSync(join(home, '.config', 'battlestar-ventana'), { recursive: true });
   const varFile = join(home, '.config', 'battlestar-ventana', 'proxmox.local.tfvars');
   writeFileSync(varFile, 'nodes = []\n');
+  chmodSync(varFile, 0o600);
   return { base, repo, home, varFile };
 }
 
@@ -147,6 +148,24 @@ describe('checkPaths', () => {
     const link = join(base, 'plan-link');
     symlinkSync(varFile, link);
     const problems = checkPaths({ 'var-file': varFile, state: join(base, 's.tfstate'), plan: link }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses a values file that other users can read', () => {
+    const { repo, home, varFile } = sandbox();
+    chmodSync(varFile, 0o644);
+    const problems = checkPaths({ 'var-file': varFile, state: join(home, 's.tfstate') }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['var-file']);
+    expect(problems[0]?.message).toContain('chmod 600');
+  });
+
+  it('refuses a plan path that is a hard link to the existing state file', () => {
+    const { repo, home, varFile } = sandbox();
+    const state = join(home, 's.tfstate');
+    const plan = join(home, 'p.tfplan');
+    writeFileSync(state, '{}');
+    linkSync(state, plan);
+    const problems = checkPaths({ 'var-file': varFile, state, plan }, repo);
     expect(problems.map((p) => p.role)).toEqual(['plan']);
   });
 
