@@ -52,4 +52,5 @@ tasks:
       - tofu -chdir={{.TOFU_DIR}} init -backend=false -input=false -lockfile=readonly
       - TF_VAR_state_passphrase=local-validate-only-not-a-secret tofu -chdir={{.TOFU_DIR}} validate
       - tofu -chdir={{.TOFU_DIR}} test
+      - tofu -chdir={{.TOFU_DIR}} test -test-directory=examples/tests -var-file=examples/proxmox.tfvars.example -var-file=examples/guests.tfvars.example
       - tflint --chdir={{.TOFU_DIR}} --config="$PWD/.tflint.hcl"
