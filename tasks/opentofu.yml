@@ -50,8 +50,7 @@ tasks:
     cmds:
       - |
         {{.PATHS_SH}}
-        tofu -chdir={{.TOFU_DIR}} apply -input=false "$PLAN"
-        rm -f "$PLAN"
+        tofu -chdir={{.TOFU_DIR}} apply -input=false "$PLAN" && rm -f "$PLAN"
 
   check:
     desc: Format check, validate, test and lint without touching the cluster
