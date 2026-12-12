@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+vars:
+  TOFU_DIR: infrastructure/proxmox/opentofu
+  PATHS_SH: >-
+    TFVARS="${PROXMOX_TFVARS:-$HOME/.config/battlestar-ventana/proxmox.local.tfvars}";
+    STATE="${PROXMOX_TOFU_STATE:-$HOME/.local/state/battlestar-ventana/proxmox/terraform.tfstate}";
+    PLAN="${PROXMOX_TOFU_PLAN:-$HOME/.local/state/battlestar-ventana/proxmox/proxmox.tfplan}"
+
+tasks:
+  guard:
+    desc: Refuse to run when the private values file, state or plan would sit inside the repository
+    cmds:
+      - |
+        {{.PATHS_SH}}
+        node scripts/check-opentofu-paths.ts --var-file "$TFVARS" --state "$STATE" --plan "$PLAN"
+
+  init:
+    desc: Initialize OpenTofu with its encrypted state kept outside the repository
+    deps: [guard]
+    cmds:
+      - |
+        {{.PATHS_SH}}
+        for dir in "$(dirname "$STATE")" "$(dirname "$PLAN")"; do
+          if [ ! -d "$dir" ]; then mkdir -p "$dir" && chmod 700 "$dir"; fi
+          if ! open="$(find -H "$dir" -prune \( -perm -040 -o -perm -020 -o -perm -010 -o -perm -004 -o -perm -002 -o -perm -001 \) -print)"; then
+            echo "error: could not check the permissions of $dir" >&2
+            exit 1
+          fi
+          if [ -n "$open" ]; then
+            echo "error: $dir is open to other users. Run: chmod 700 \"$dir\"" >&2
+            exit 1
+          fi
+        done
+        tofu -chdir={{.TOFU_DIR}} init -input=false -lockfile=readonly -backend-config="path=$STATE"
+
+  plan:
+    desc: Plan changes to the cluster from the private values file and save the encrypted plan outside the repository
+    deps: [init]
+    cmds:
+      - |
+        {{.PATHS_SH}}
+        tofu -chdir={{.TOFU_DIR}} plan -input=false -var-file="$TFVARS" -out="$PLAN"
+
+  apply:
+    desc: Apply the saved plan to the cluster after a person confirms
+    deps: [init]
+    prompt: This changes the live Proxmox cluster. Apply the saved plan?
+    cmds:
+      - |
+        {{.PATHS_SH}}
+        tofu -chdir={{.TOFU_DIR}} apply -input=false "$PLAN" && rm -f "$PLAN"
+
+  check:
+    desc: Format check, validate, test and lint without touching the cluster
+    cmds:
+      - tofu -chdir={{.TOFU_DIR}} fmt -check -recursive -diff
+      - tofu -chdir={{.TOFU_DIR}} init -backend=false -input=false -lockfile=readonly
+      - TF_VAR_state_passphrase=local-validate-only-not-a-secret tofu -chdir={{.TOFU_DIR}} validate
+      - tofu -chdir={{.TOFU_DIR}} test
+      - tofu -chdir={{.TOFU_DIR}} test -test-directory=examples/tests -var-file=examples/proxmox.tfvars.example -var-file=examples/guests.tfvars.example
+      - tflint --chdir={{.TOFU_DIR}} --config="$PWD/.tflint.hcl"

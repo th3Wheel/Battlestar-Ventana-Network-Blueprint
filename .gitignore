@@ -31,5 +31,11 @@ debug.log
 **/id_ed25519
 **/*.tfstate
 **/*.tfstate.*
+**/.terraform/
+**/*.tfvars
+**/*.tfvars.json
+**/*.tfplan
+**/crash.log
+**/crash.*.log
 **/kubeconfig
 **/.netrc

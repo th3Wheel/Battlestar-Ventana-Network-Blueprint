@@ -8,6 +8,7 @@ includes:
   dotfiles: ./tasks/dotfiles.yml
   cameras: ./tasks/cameras.yml
   fing: ./tasks/fing.yml
+  opentofu: ./tasks/opentofu.yml
 
 vars:
   GREETING: Hello, world!
