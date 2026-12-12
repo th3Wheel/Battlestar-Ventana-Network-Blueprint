@@ -107,7 +107,10 @@ Joining a node is done on the node itself, not in OpenTofu:
 3. Add the node's name to `nodes` in your values file.
 4. Run `task opentofu:plan`. The `declared_nodes_joined_cluster` and
    `declared_nodes_online` checks warn if a declared node is missing or offline, and the
-   `missing_nodes` output should be empty.
+   `missing_nodes` output should be empty. A plan that places a guest on a node that is
+   missing or offline stops with an error instead, so it can't be saved or applied. The
+   same applies to guests already on a node that goes offline: plans stop until the node
+   is back or its guests are moved off it.
 
 ## Tests
 

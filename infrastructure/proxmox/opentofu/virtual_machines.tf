@@ -108,4 +108,11 @@ resource "proxmox_virtual_environment_vm" "this" {
       }
     }
   }
+
+  lifecycle {
+    precondition {
+      condition     = contains(local.online_nodes, each.value.node_name)
+      error_message = "The virtual machine ${each.key} is placed on ${each.value.node_name}, which has not joined the cluster or is offline."
+    }
+  }
 }

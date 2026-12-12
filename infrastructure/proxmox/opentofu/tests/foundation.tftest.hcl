@@ -101,3 +101,31 @@ run "invalid_node_name_is_rejected" {
 
   expect_failures = [var.nodes]
 }
+
+run "fixtures" {
+  module {
+    source = "./tests/fixtures"
+  }
+}
+
+run "vm_on_offline_node_is_refused" {
+  command = plan
+
+  variables {
+    nodes            = ["pve-node-01", "pve-node-04"]
+    virtual_machines = { app-vm-01 = merge(run.fixtures.vm, { node_name = "pve-node-04" }) }
+  }
+
+  expect_failures = [check.declared_nodes_online, proxmox_virtual_environment_vm.this]
+}
+
+run "container_on_node_not_yet_joined_is_refused" {
+  command = plan
+
+  variables {
+    nodes      = ["pve-node-01", "pve-node-03"]
+    containers = { app-ct-01 = merge(run.fixtures.container, { node_name = "pve-node-03" }) }
+  }
+
+  expect_failures = [check.declared_nodes_joined_cluster, check.declared_nodes_online, proxmox_virtual_environment_container.this]
+}
