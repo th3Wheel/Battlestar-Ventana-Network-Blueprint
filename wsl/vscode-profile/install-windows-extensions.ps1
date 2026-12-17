@@ -2,6 +2,17 @@
 # vscode-extensions.json marks "windows" into VS Code on the Windows side.
 # WSL gets its own from install-wsl-extensions.sh, and SSH hosts from the
 # remote.SSH.defaultExtensions setting.
+#
+# -ThemeVsix <path> also installs the Battlestar Ventana theme from its .vsix.
+
+param(
+    [string]$ThemeVsix
+)
+
+if ($ThemeVsix -and -not (Test-Path -LiteralPath $ThemeVsix -PathType Leaf)) {
+    Write-Error "Theme file not found: $ThemeVsix"
+    exit 1
+}
 
 if (-not (Get-Command code -ErrorAction SilentlyContinue)) {
     Write-Error "The 'code' command isn't on PATH. Reinstall VS Code with 'Add to PATH' ticked, then open a new PowerShell window."
@@ -31,8 +42,14 @@ foreach ($id in $extensions) {
     if ($LASTEXITCODE -ne 0) { $failed += $id }
 }
 
+if ($ThemeVsix) {
+    code --install-extension (Resolve-Path -LiteralPath $ThemeVsix).Path
+    if ($LASTEXITCODE -ne 0) { $failed += $ThemeVsix }
+}
+
 if ($failed.Count -eq 0) {
-    Write-Output "All $($extensions.Count) Windows extensions installed."
+    $theme = if ($ThemeVsix) { ' and the Battlestar Ventana theme' } else { '' }
+    Write-Output "All $($extensions.Count) Windows extensions$theme installed."
 } else {
     Write-Warning "These failed: $($failed -join ', ')"
     exit 1

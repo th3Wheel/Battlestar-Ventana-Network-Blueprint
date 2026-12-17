@@ -82,11 +82,25 @@ powershell -ExecutionPolicy Bypass -File .\wsl\vscode-profile\install-windows-ex
 
 It checks that `code` is on PATH, installs the extensions marked `windows` (the WSL extension, ESLint, Prettier, TypeScript 7 and YAML), and ends with a one-line result. If `code` isn't found, reinstall Visual Studio Code with **Add to PATH** ticked, then open a new PowerShell window.
 
+To install the Battlestar Ventana Night theme in the same run, add `-ThemeVsix` with the path to its `.vsix`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\wsl\vscode-profile\install-windows-extensions.ps1 -ThemeVsix <path to battlestar-ventana-theme-0.1.0.vsix>
+```
+
+The `.vsix` comes from the Battlestar Ventana design system repository: run `npm ci` and then `npm run package` in its `surfaces/vscode` folder.
+Themes run on the Windows side, so WSL and SSH windows use it without installing anything there.
+If the path is wrong, the script stops before installing anything.
+To remove the theme, run `code --uninstall-extension th3wheel.battlestar-ventana-theme` then set `workbench.colorTheme` back to `Dark Modern` and delete the two `workbench.preferred...ColorTheme` lines.
+
 ### 1.4 Merge the shared User settings
 
 1. In Visual Studio Code on Windows, run **Preferences: Open User Settings (JSON)**.
 2. Copy the entries from `settings.jsonc` into it. Keep your own lines (font, zoom), and where both set the same key, take this file's value.
-3. `settings.jsonc` sets the theme to **Dark Modern**. If you already use your own dark theme, keep your `workbench.colorTheme` line instead. Either way, `window.autoDetectColorScheme` and `window.autoDetectHighContrast` set to `false` stop Visual Studio Code switching to a light or light high-contrast theme when Windows does.
+3. `settings.jsonc` sets the theme to **Battlestar Ventana Night** (installed in 1.3) for the normal, dark and light slots, so even a switch to light keeps the dark theme.
+   Until the theme is installed, Visual Studio Code shows its default dark theme.
+   If you'd rather use another dark theme, keep your own `workbench.colorTheme` line instead.
+   Either way, `window.autoDetectColorScheme` and `window.autoDetectHighContrast` set to `false` stop Visual Studio Code switching to a light or light high-contrast theme when Windows does.
 4. If an earlier version of this profile left `remote.defaultExtensionsIfInstalledLocally` in your User settings, delete it: it copies extensions to every remote, SSH hosts included. If you already have a `remote.SSH.defaultExtensions` list, add its entries to `vscode-extensions.json` with `ssh` rather than losing them.
 
 What the settings do:

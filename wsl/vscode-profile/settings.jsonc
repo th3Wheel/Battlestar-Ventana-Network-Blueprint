@@ -5,8 +5,12 @@
   // need repeating in remote-wsl-settings.jsonc.
 
   // ---------- Look: stay dark ----------
-  // Swap in your own dark theme here if you use one.
-  "workbench.colorTheme": "Dark Modern",
+  // Battlestar Ventana Night, from the design system's .vsix (see README 1.3).
+  // Until it's installed, VS Code shows its default dark theme instead.
+  // The light slot is the same dark theme, so a light switch stays dark.
+  "workbench.colorTheme": "Battlestar Ventana Night",
+  "workbench.preferredDarkColorTheme": "Battlestar Ventana Night",
+  "workbench.preferredLightColorTheme": "Battlestar Ventana Night",
   // Don't follow Windows into a light theme or a light high-contrast theme.
   "window.autoDetectColorScheme": false,
   "window.autoDetectHighContrast": false,
