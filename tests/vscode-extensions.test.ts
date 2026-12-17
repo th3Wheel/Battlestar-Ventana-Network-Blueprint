@@ -64,6 +64,18 @@ describe('Markdown settings', () => {
   });
 });
 
+describe('Theme settings', () => {
+  it('uses Battlestar Ventana Night in the dark and light slots', () => {
+    expect(settings).toMatchObject({
+      'workbench.colorTheme': 'Battlestar Ventana Night',
+      'workbench.preferredDarkColorTheme': 'Battlestar Ventana Night',
+      'workbench.preferredLightColorTheme': 'Battlestar Ventana Night',
+      'window.autoDetectColorScheme': false,
+      'window.autoDetectHighContrast': false,
+    });
+  });
+});
+
 // The Windows script runs under PowerShell, which GitHub's Linux runners have.
 // The stub `code` below is a shell script, so these tests don't run on Windows,
 // where PowerShell would find the real code.cmd and install into VS Code.
@@ -72,7 +84,7 @@ const hasPwsh = process.platform !== 'win32' && spawnSync('pwsh', ['-NoProfile',
 describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
   // Runs a copy of the script next to the given manifest, with a stub `code`
   // that records each install instead of touching VS Code.
-  function run(manifest: string | undefined) {
+  function run(manifest: string | undefined, args: string[] = []) {
     const dir = mkdtempSync(join(tmpdir(), 'win-ext-'));
     try {
       copyFileSync(
@@ -85,7 +97,7 @@ describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
       chmodSync(join(dir, 'code'), 0o755);
       const result = spawnSync(
         'pwsh',
-        ['-NoProfile', '-NonInteractive', '-File', join(dir, 'install-windows-extensions.ps1')],
+        ['-NoProfile', '-NonInteractive', '-File', join(dir, 'install-windows-extensions.ps1'), ...args],
         { encoding: 'utf8', env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH ?? ''}` } }
       );
       let installed: string[] = [];
@@ -108,6 +120,31 @@ describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
     expect(status).toBe(0);
     const windows = manifest.extensions.filter((e) => e.where.includes('windows')).map((e) => e.id);
     expect(installed).toEqual(windows);
+  });
+
+  it('also installs the theme .vsix when -ThemeVsix is given', () => {
+    const real = readFileSync(new URL('vscode-extensions.json', PROFILE), 'utf8');
+    const dir = mkdtempSync(join(tmpdir(), 'theme-'));
+    try {
+      const vsix = join(dir, 'battlestar-ventana-theme-0.1.0.vsix');
+      writeFileSync(vsix, '');
+      const { status, output, installed } = run(real, ['-ThemeVsix', vsix]);
+      expect(status).toBe(0);
+      const windows = manifest.extensions.filter((e) => e.where.includes('windows')).map((e) => e.id);
+      expect(installed).toEqual([...windows, vsix]);
+      expect(output).toContain('and the Battlestar Ventana theme installed');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('installs nothing when the theme .vsix is missing', () => {
+    const real = readFileSync(new URL('vscode-extensions.json', PROFILE), 'utf8');
+    const missing = join(tmpdir(), 'no-such-dir', 'battlestar-ventana-theme.vsix');
+    const { status, output, installed } = run(real, ['-ThemeVsix', missing]);
+    expect(status).toBe(1);
+    expect(output).toContain('Theme file not found');
+    expect(installed).toEqual([]);
   });
 
   it('fails when the manifest is missing', () => {
