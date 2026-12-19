@@ -9,11 +9,12 @@
 // regular file that only its owner can read or write (not checked on Windows). --state and
 // --plan may not exist yet; their nearest existing parent folder is resolved instead, and when
 // they do exist they must be regular files too. A symlink that points nowhere is refused,
-// since OpenTofu would write through it.
+// since OpenTofu would write through it, and so is an existing file with other hard links,
+// since one of them could be a file inside the repository.
 //
 // Exit 0 every path passes, 1 a path is inside the repository, two roles are the same file,
-// or the values file is missing or open to other users, 2 bad arguments or the repository
-// root could not be found: fail closed.
+// a file has other hard links, or the values file is missing or open to other users, 2 bad
+// arguments or the repository root could not be found: fail closed.
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,6 +93,7 @@ function checkValuesFile(resolved: string): PathProblem | undefined {
   }
   const stats = statSync(resolved);
   if (!stats.isFile()) return { role, path: resolved, message: 'The private values file is not a regular file.' };
+  if (stats.nlink > 1) return hardLinkProblem(role, resolved);
   if (process.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
     return {
       role,
@@ -103,14 +105,28 @@ function checkValuesFile(resolved: string): PathProblem | undefined {
 }
 
 function checkStateOrPlan(role: PathRole, resolved: string): PathProblem | undefined {
-  if (existsSync(resolved) && !statSync(resolved).isFile()) {
+  if (!existsSync(resolved)) return undefined;
+  const stats = statSync(resolved);
+  if (!stats.isFile()) {
     return {
       role,
       path: resolved,
       message: `The ${role} path already exists and is not a regular file, such as a folder or /dev/null, so OpenTofu could not keep it.`,
     };
   }
+  if (stats.nlink > 1) return hardLinkProblem(role, resolved);
   return undefined;
+}
+
+// A file with more than one hard link may also be a file inside the repository, which
+// resolving symlinks cannot reveal, so it is refused.
+function hardLinkProblem(role: PathRole, resolved: string): PathProblem {
+  const name = role === 'var-file' ? 'private values file' : `${role} file`;
+  return {
+    role,
+    path: resolved,
+    message: `The ${name} has other hard links, so it could also be a file inside the repository. Find them with: find / -xdev -samefile "${resolved}"`,
+  };
 }
 
 export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: string): PathProblem[] {
@@ -128,7 +144,8 @@ export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: s
 
 // Two roles that resolve to the same file would let a saved plan overwrite the state or the
 // values file, so each role must point somewhere of its own. Files that already exist are
-// compared by device and inode as well, so two hard links to one file count as the same file.
+// compared by device and inode as well, which catches the same file reached through a bind
+// mount or through a path that differs only in case on a case-insensitive file system.
 function fileIdentity(resolved: string): string {
   if (!existsSync(resolved)) return `path:${resolved}`;
   const stats = statSync(resolved, { bigint: true });

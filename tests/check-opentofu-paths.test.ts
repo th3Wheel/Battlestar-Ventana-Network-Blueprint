@@ -157,14 +157,34 @@ describe('checkPaths', () => {
     expect(problems[0]?.message).toContain('chmod 600');
   });
 
-  it('refuses a plan path that is a hard link to the existing state file', () => {
+  it('refuses state and plan paths that are hard links to each other', () => {
     const { repo, home, varFile } = sandbox();
     const state = join(home, 's.tfstate');
     const plan = join(home, 'p.tfplan');
     writeFileSync(state, '{}');
     linkSync(state, plan);
     const problems = checkPaths({ 'var-file': varFile, state, plan }, repo);
-    expect(problems.map((p) => p.role)).toEqual(['plan']);
+    expect(problems.map((p) => p.role)).toEqual(['state', 'plan']);
+    expect(problems.every((p) => p.message.includes('hard links'))).toBe(true);
+  });
+
+  it('refuses a state file outside the repository that is a hard link to a file inside it', () => {
+    const { repo, home, varFile } = sandbox();
+    const tracked = join(repo, 'infrastructure', 'tracked.txt');
+    const state = join(home, 's.tfstate');
+    writeFileSync(tracked, 'tracked');
+    linkSync(tracked, state);
+    const problems = checkPaths({ 'var-file': varFile, state }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['state']);
+    expect(problems[0]?.message).toContain('hard links');
+  });
+
+  it('refuses a values file that has another hard link', () => {
+    const { repo, home, varFile } = sandbox();
+    linkSync(varFile, join(home, 'copy.tfvars'));
+    const problems = checkPaths({ 'var-file': varFile, state: join(home, 's.tfstate') }, repo);
+    expect(problems.map((p) => p.role)).toEqual(['var-file']);
+    expect(problems[0]?.message).toContain('private values file has other hard links');
   });
 });
 

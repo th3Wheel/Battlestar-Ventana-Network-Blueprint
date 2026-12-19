@@ -15,7 +15,8 @@ outside the repository, and state and plans are written outside it too.
 | State passphrase     | `TF_VAR_state_passphrase` (from 1Password via `op run`)       |                      |
 
 Overrides must be absolute paths. `task opentofu:guard` refuses a relative path, a literal
-`~`, a broken symlink, or any path that resolves inside the repository. `plan` and `apply`
+`~`, a broken symlink, an existing file with other hard links, or any path that resolves
+inside the repository. `plan` and `apply`
 run `init` first, so a state path that changed since the last `init` stops with an error
 instead of starting from empty state. `.gitignore` and the local-files policy also reject
 `*.tfvars`, `*.tfplan`, `*.tfstate` and `.terraform/`.
