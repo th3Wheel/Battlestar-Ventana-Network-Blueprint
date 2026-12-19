@@ -32,9 +32,22 @@ Encryption is enforced, so OpenTofu refuses to write either in clear text.
      in the OpenTofu installation guide, then `sudo apt install tofu`. Install tflint from
      its GitHub release after checking the published checksum.
    - 1Password CLI (`op`) from the 1Password signed package repository.
-2. In Proxmox, create an API token for a dedicated user with only the privileges the
-   provider needs (VM and container allocation, datastore allocation, `Sys.Audit`), with
-   privilege separation on.
+2. In Proxmox, create a dedicated user, a custom role with only what this module's VMs and
+   containers need, and an API token with privilege separation on (the default). A
+   separated token can only use permissions that both it and its user hold, so grant the
+   role to both. For example:
+
+   ```sh
+   pveum user add opentofu@pve
+   pveum role add OpenTofu --privs "Datastore.AllocateSpace Datastore.Audit SDN.Use Sys.Audit VM.Allocate VM.Audit VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.GuestAgent.Audit VM.Migrate VM.PowerMgmt"
+   pveum user token add opentofu@pve tofu --privsep 1
+   pveum acl modify / --users opentofu@pve --roles OpenTofu
+   pveum acl modify / --tokens 'opentofu@pve!tofu' --roles OpenTofu
+   ```
+
+   That privilege list is a starting point for this module only. If a plan or apply is
+   refused for a missing privilege, add that one privilege to the role.
+
 3. Store the token and a long random state passphrase in 1Password.
 4. Copy the examples out of the repository and fill them in:
 
