@@ -102,17 +102,15 @@ describe('checkPaths', () => {
     expect(problems[0]?.message).toMatch(/not a regular file/);
   });
 
-  it('refuses a relative path, which OpenTofu would resolve against the module folder', () => {
+  it.each([
+    ['a relative path, which OpenTofu would resolve against the module folder', '../../st/x.tfstate', 'absolute'],
+    ['a literal ~, which OpenTofu does not expand', '~/.local/state/x.tfstate', 'absolute'],
+    ['an empty path', '  ', 'empty'],
+  ])('refuses %s', (_case, state, message) => {
     const { repo, varFile } = sandbox();
-    const problems = checkPaths({ 'var-file': varFile, state: '../../st/x.tfstate' }, repo);
+    const problems = checkPaths({ 'var-file': varFile, state }, repo);
     expect(problems.map((p) => p.role)).toEqual(['state']);
-    expect(problems[0]?.message).toContain('absolute');
-  });
-
-  it('refuses a literal ~, which OpenTofu does not expand', () => {
-    const { repo, varFile } = sandbox();
-    const problems = checkPaths({ 'var-file': varFile, state: '~/.local/state/x.tfstate' }, repo);
-    expect(problems.map((p) => p.role)).toEqual(['state']);
+    expect(problems[0]?.message).toContain(message);
   });
 
   it('refuses a state path that is a broken symlink into the repository', () => {
@@ -168,12 +166,6 @@ describe('checkPaths', () => {
     const problems = checkPaths({ 'var-file': varFile, state, plan }, repo);
     expect(problems.map((p) => p.role)).toEqual(['plan']);
   });
-
-  it('refuses an empty path', () => {
-    const { repo, varFile } = sandbox();
-    const problems = checkPaths({ 'var-file': varFile, state: '  ' }, repo);
-    expect(problems.map((p) => p.role)).toEqual(['state']);
-  });
 });
 
 describe('resolveThroughLinks', () => {
@@ -209,6 +201,15 @@ describe('the command line', () => {
     const result = run('--repo', repo, '--var-file', varFile, '--state', join(repo, 'terraform.tfstate'));
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('state:');
+  });
+
+  it('finds the repository from its own location when --repo is left out', () => {
+    const { home, varFile } = sandbox();
+    const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+    expect(run('--var-file', varFile, '--state', join(home, 's.tfstate')).status).toBe(0);
+    const result = run('--var-file', varFile, '--state', join(repoRoot, 'not-a-real.tfstate'));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('inside the repository');
   });
 
   it('exits 2 on bad arguments, so a misconfigured task cannot pass silently', () => {

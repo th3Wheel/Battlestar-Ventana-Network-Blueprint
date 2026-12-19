@@ -14,7 +14,6 @@
 // Exit 0 every path passes, 1 a path is inside the repository, two roles are the same file,
 // or the values file is missing or open to other users, 2 bad arguments or the repository
 // root could not be found: fail closed.
-import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,60 +56,71 @@ export function isInside(child: string, parent: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
+// Problems with one role's path on its own: empty, relative, a dangling link, inside the
+// repository, or an existing path of the wrong kind.
+function checkOne(role: PathRole, given: string, root: string): PathProblem | undefined {
+  if (given.trim() === '') return { role, path: given, message: `--${role} is empty.` };
+  if (!isAbsolute(given)) {
+    return {
+      role,
+      path: given,
+      message: `--${role} must be an absolute path. OpenTofu runs inside the module folder, so a relative path or a literal ~ would land somewhere else.`,
+    };
+  }
+  const resolved = resolveThroughLinks(given);
+  if (resolved === undefined) {
+    return { role, path: given, message: 'The path goes through a symlink whose target does not exist.' };
+  }
+  if (isInside(resolved, root)) {
+    return {
+      role,
+      path: resolved,
+      message: `The ${role} path resolves inside the repository (${root}); move it outside the working tree.`,
+    };
+  }
+  return role === 'var-file' ? checkValuesFile(resolved) : checkStateOrPlan(role, resolved);
+}
+
+function checkValuesFile(resolved: string): PathProblem | undefined {
+  const role = 'var-file';
+  if (!existsSync(resolved)) {
+    return {
+      role,
+      path: resolved,
+      message: 'The private values file does not exist. Copy the example from examples/ and fill in real values.',
+    };
+  }
+  const stats = statSync(resolved);
+  if (!stats.isFile()) return { role, path: resolved, message: 'The private values file is not a regular file.' };
+  if (process.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
+    return {
+      role,
+      path: resolved,
+      message: `The private values file is open to other users. Run: chmod 600 "${resolved}"`,
+    };
+  }
+  return undefined;
+}
+
+function checkStateOrPlan(role: PathRole, resolved: string): PathProblem | undefined {
+  if (existsSync(resolved) && !statSync(resolved).isFile()) {
+    return {
+      role,
+      path: resolved,
+      message: `The ${role} path already exists and is not a regular file, such as a folder or /dev/null, so OpenTofu could not keep it.`,
+    };
+  }
+  return undefined;
+}
+
 export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: string): PathProblem[] {
   const root = realpathSync(repoRoot);
   const problems: PathProblem[] = [];
   for (const role of ['var-file', 'state', 'plan'] as const) {
     const given = paths[role];
     if (given === undefined) continue;
-    if (given.trim() === '') {
-      problems.push({ role, path: given, message: `--${role} is empty.` });
-      continue;
-    }
-    if (!isAbsolute(given)) {
-      problems.push({
-        role,
-        path: given,
-        message: `--${role} must be an absolute path. OpenTofu runs inside the module folder, so a relative path or a literal ~ would land somewhere else.`,
-      });
-      continue;
-    }
-    const resolved = resolveThroughLinks(given);
-    if (resolved === undefined) {
-      problems.push({ role, path: given, message: 'The path goes through a symlink whose target does not exist.' });
-      continue;
-    }
-    if (isInside(resolved, root)) {
-      problems.push({
-        role,
-        path: resolved,
-        message: `The ${role} path resolves inside the repository (${root}); move it outside the working tree.`,
-      });
-      continue;
-    }
-    if (role === 'var-file') {
-      if (!existsSync(resolved)) {
-        problems.push({
-          role,
-          path: resolved,
-          message: 'The private values file does not exist. Copy the example from examples/ and fill in real values.',
-        });
-      } else if (!statSync(resolved).isFile()) {
-        problems.push({ role, path: resolved, message: 'The private values file is not a regular file.' });
-      } else if (process.platform !== 'win32' && (statSync(resolved).mode & 0o077) !== 0) {
-        problems.push({
-          role,
-          path: resolved,
-          message: `The private values file is open to other users. Run: chmod 600 "${resolved}"`,
-        });
-      }
-    } else if (existsSync(resolved) && !statSync(resolved).isFile()) {
-      problems.push({
-        role,
-        path: resolved,
-        message: `The ${role} path already exists and is not a regular file, such as a folder or /dev/null, so OpenTofu could not keep it.`,
-      });
-    }
+    const problem = checkOne(role, given, root);
+    if (problem) problems.push(problem);
   }
   if (problems.length === 0) problems.push(...collisions(paths));
   return problems;
@@ -143,10 +153,17 @@ function collisions(paths: Partial<Record<PathRole, string>>): PathProblem[] {
   return problems;
 }
 
-function repoRootFromGit(): string | undefined {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const result = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' });
-  return result.status === 0 ? result.stdout.trim() : undefined;
+// The repository root is the nearest folder above this script that holds .git, which is a
+// folder in a clone and a file in a git worktree. Looking for it directly avoids running git
+// from whatever PATH the task was started with.
+function repoRootFromScript(): string | undefined {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (;;) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
 }
 
 export function parseArgs(argv: string[]): { paths: Partial<Record<PathRole, string>>; repo?: string } | undefined {
@@ -171,7 +188,7 @@ function main(argv: string[]): number {
     console.error('usage: check-opentofu-paths.ts --var-file <path> --state <path> [--plan <path>] [--repo <dir>]');
     return 2;
   }
-  const repo = parsed.repo ?? repoRootFromGit();
+  const repo = parsed.repo ?? repoRootFromScript();
   if (!repo || !existsSync(repo)) {
     console.error('Could not find the repository root.');
     return 2;
@@ -181,6 +198,6 @@ function main(argv: string[]): number {
   return problems.length === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exitCode = main(process.argv.slice(2));
 }
