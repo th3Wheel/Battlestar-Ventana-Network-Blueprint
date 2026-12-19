@@ -18,6 +18,10 @@ indent_size = 2
 [{.yamllint,.djlintrc}]
 indent_size = 2
 
+# Keep in step with tofu fmt, which indents OpenTofu and HCL files by 2.
+[*.{tf,tfvars,hcl,tfvars.example}]
+indent_size = 2
+
 # Markdown nesting (ordered-list continuations, blockquotes) is not a multiple of a fixed width
 [*.md]
 indent_size = unset

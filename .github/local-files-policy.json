@@ -19,6 +19,16 @@
     { "pattern": "**/id_ed25519", "reason": "SSH private key." },
     { "pattern": "**/*.tfstate", "reason": "Terraform state holds secrets and is per-environment." },
     { "pattern": "**/*.tfstate.*", "reason": "Terraform state backups." },
+    {
+      "pattern": "**/*.tfvars",
+      "reason": "OpenTofu values files hold real hosts, addresses and node names; keep them outside the repository and commit only *.tfvars.example templates."
+    },
+    { "pattern": "**/*.tfvars.json", "reason": "OpenTofu values files in JSON form; same reason as *.tfvars." },
+    { "pattern": "**/*.tfplan", "reason": "Saved OpenTofu plans hold real configuration values and secrets." },
+    {
+      "pattern": "**/.terraform/**",
+      "reason": "OpenTofu working directory: downloaded providers and local backend settings for one machine."
+    },
     { "pattern": "**/kubeconfig", "reason": "Cluster credentials." },
     { "pattern": "**/.netrc", "reason": "Stored credentials." }
   ],

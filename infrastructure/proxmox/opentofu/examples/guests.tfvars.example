@@ -1,0 +1,36 @@
+# Add these maps to ~/.config/battlestar-ventana/proxmox.local.tfvars (outside the repository)
+# and replace every placeholder. Pin a mac_address only in that private file, never here.
+
+virtual_machines = {
+  app-vm-01 = {
+    node_name   = "pve-node-04"
+    vm_id       = 4101
+    tags        = ["services"]
+    cpu         = { cores = 2 }
+    memory_mib  = 4096
+    iso_file_id = "local:iso/example-installer.iso"
+    disks = [
+      { interface = "scsi0", datastore_id = "local-lvm", size_gib = 32 },
+    ]
+    network = [
+      { bridge = "vmbr0", vlan_id = 20 },
+    ]
+  }
+}
+
+containers = {
+  app-ct-01 = {
+    node_name        = "pve-node-04"
+    vm_id            = 4201
+    template_file_id = "local:vztmpl/example-template.tar.zst"
+    os_type          = "debian"
+    tags             = ["services"]
+    cores            = 1
+    memory_mib       = 512
+    disk             = { datastore_id = "local-lvm", size_gib = 8 }
+    network = [
+      { bridge = "vmbr0", vlan_id = 30, ipv4_address = "192.0.2.20/24", ipv4_gateway = "192.0.2.1" },
+    ]
+    ssh_public_keys = ["ssh-ed25519 AAAA-placeholder-public-key user@example.invalid"]
+  }
+}

@@ -1,0 +1,12 @@
+# Copy to ~/.config/battlestar-ventana/proxmox.local.tfvars (outside the repository) and
+# replace every placeholder with real values. Never commit the copy.
+
+proxmox_endpoint = "https://pve.example.invalid:8006/"
+proxmox_insecure = false
+
+nodes = [
+  "pve-node-01",
+  "pve-node-02",
+  "pve-node-03",
+  "pve-node-04",
+]
