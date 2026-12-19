@@ -157,6 +157,25 @@ describe('checkPaths', () => {
     expect(problems[0]?.message).toContain('chmod 600');
   });
 
+  it('refuses state and plan paths that do not exist yet and differ only in case', () => {
+    const { repo, home, varFile } = sandbox();
+    const problems = checkPaths(
+      { 'var-file': varFile, state: join(home, 'Proxmox.tfstate'), plan: join(home, 'proxmox.tfstate') },
+      repo
+    );
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
+    expect(problems[0]?.message).toContain('letter case');
+  });
+
+  it('refuses state and plan paths in folders that do not exist yet and differ only in case', () => {
+    const { repo, home, varFile } = sandbox();
+    const problems = checkPaths(
+      { 'var-file': varFile, state: join(home, 'State', 'x.tfstate'), plan: join(home, 'state', 'x.tfstate') },
+      repo
+    );
+    expect(problems.map((p) => p.role)).toEqual(['plan']);
+  });
+
   it('refuses state and plan paths that are hard links to each other', () => {
     const { repo, home, varFile } = sandbox();
     const state = join(home, 's.tfstate');

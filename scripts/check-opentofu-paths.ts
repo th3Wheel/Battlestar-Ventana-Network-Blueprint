@@ -144,10 +144,12 @@ export function checkPaths(paths: Partial<Record<PathRole, string>>, repoRoot: s
 
 // Two roles that resolve to the same file would let a saved plan overwrite the state or the
 // values file, so each role must point somewhere of its own. Files that already exist are
-// compared by device and inode as well, which catches the same file reached through a bind
-// mount or through a path that differs only in case on a case-insensitive file system.
+// compared by device and inode, which catches the same file reached through a bind mount or
+// through a path that differs only in case on a case-insensitive file system. Paths that do
+// not exist yet are compared ignoring case on every platform, since macOS and Windows would
+// make them one file.
 function fileIdentity(resolved: string): string {
-  if (!existsSync(resolved)) return `path:${resolved}`;
+  if (!existsSync(resolved)) return `path:${resolved.toLowerCase()}`;
   const stats = statSync(resolved, { bigint: true });
   return `inode:${stats.dev}:${stats.ino}`;
 }
@@ -162,7 +164,11 @@ function collisions(paths: Partial<Record<PathRole, string>>): PathProblem[] {
     const identity = fileIdentity(resolved);
     const other = seen.get(identity);
     if (other !== undefined) {
-      problems.push({ role, path: resolved, message: `The ${role} path is the same file as the ${other} path.` });
+      problems.push({
+        role,
+        path: resolved,
+        message: `The ${role} path is the same file as the ${other} path, or differs from it only in letter case, which macOS and Windows treat as one file.`,
+      });
     } else {
       seen.set(identity, role);
     }
