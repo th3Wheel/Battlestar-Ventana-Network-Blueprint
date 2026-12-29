@@ -227,7 +227,7 @@ jobs:
       checks: read
       actions: read
       id-token: write
-    uses: th3Wheel/prime-directives/.github/workflows/ai-review.yml@main
+    uses: th3Wheel/prime-directives/.github/workflows/ai-review.yml@192ed6f43a370f47f3652f1a271286787f16affa # main, 2026-12-19
     with:
       pr_number: ${{ needs.open-pr.outputs.number }}
       head_sha: ${{ github.sha }}
