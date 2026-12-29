@@ -43,7 +43,7 @@ foreach ($id in $extensions) {
 }
 
 if ($ThemeVsix) {
-    code --install-extension (Resolve-Path -LiteralPath $ThemeVsix).Path
+    code --install-extension (Resolve-Path -LiteralPath $ThemeVsix).ProviderPath
     if ($LASTEXITCODE -ne 0) { $failed += $ThemeVsix }
 }
 

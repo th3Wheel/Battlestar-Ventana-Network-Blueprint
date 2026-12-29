@@ -85,7 +85,7 @@ It checks that `code` is on PATH, installs the extensions marked `windows` (the 
 To install the Battlestar Ventana Night theme in the same run, add `-ThemeVsix` with the path to its `.vsix`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\wsl\vscode-profile\install-windows-extensions.ps1 -ThemeVsix <path to battlestar-ventana-theme-0.1.0.vsix>
+powershell -ExecutionPolicy Bypass -File .\wsl\vscode-profile\install-windows-extensions.ps1 -ThemeVsix "<path to battlestar-ventana-theme-0.1.0.vsix>"
 ```
 
 The `.vsix` comes from the Battlestar Ventana design system repository: run `npm ci` and then `npm run package` in its `surfaces/vscode` folder.
@@ -97,7 +97,7 @@ To remove the theme, run `code --uninstall-extension th3wheel.battlestar-ventana
 
 1. In Visual Studio Code on Windows, run **Preferences: Open User Settings (JSON)**.
 2. Copy the entries from `settings.jsonc` into it. Keep your own lines (font, zoom), and where both set the same key, take this file's value.
-3. `settings.jsonc` sets the theme to **Battlestar Ventana Night** (installed in 1.3) for the normal, dark and light slots, so even a switch to light keeps the dark theme.
+3. `settings.jsonc` sets the theme to **Battlestar Ventana Night** (installed in 1.3) for the normal, dark and light slots, so **Preferences: Toggle between Light/Dark Themes** keeps the dark theme. Picking a light theme by hand still changes it.
    Until the theme is installed, Visual Studio Code shows its default dark theme.
    If you'd rather use another dark theme, keep your own `workbench.colorTheme` line instead.
    Either way, `window.autoDetectColorScheme` and `window.autoDetectHighContrast` set to `false` stop Visual Studio Code switching to a light or light high-contrast theme when Windows does.

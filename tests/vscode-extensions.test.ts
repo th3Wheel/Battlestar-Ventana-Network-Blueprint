@@ -138,6 +138,20 @@ describe.skipIf(!hasPwsh)('install-windows-extensions.ps1', () => {
     }
   });
 
+  it('passes code a plain path when -ThemeVsix is provider-qualified', () => {
+    const real = readFileSync(new URL('vscode-extensions.json', PROFILE), 'utf8');
+    const dir = mkdtempSync(join(tmpdir(), 'theme-'));
+    try {
+      const vsix = join(dir, 'battlestar-ventana-theme-0.1.0.vsix');
+      writeFileSync(vsix, '');
+      const { status, installed } = run(real, ['-ThemeVsix', `Microsoft.PowerShell.Core\\FileSystem::${vsix}`]);
+      expect(status).toBe(0);
+      expect(installed.at(-1)).toBe(vsix);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('installs nothing when the theme .vsix is missing', () => {
     const real = readFileSync(new URL('vscode-extensions.json', PROFILE), 'utf8');
     const missing = join(tmpdir(), 'no-such-dir', 'battlestar-ventana-theme.vsix');
