@@ -1,0 +1,23 @@
+name: Antigravity review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  antigravity-review:
+    if: github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: th3Wheel/prime-directives/.github/workflows/antigravity-review.yml@main
+    with:
+      pr_number: ${{ github.event.pull_request.number }}
+      head_sha: ${{ github.event.pull_request.head.sha }}
+      gcp_project: ${{ vars.ANTIGRAVITY_GCP_PROJECT }}
+      gcp_location: ${{ vars.ANTIGRAVITY_GCP_LOCATION }}
+      wif_provider: ${{ vars.ANTIGRAVITY_WIF_PROVIDER }}
+      service_account: ${{ vars.ANTIGRAVITY_SERVICE_ACCOUNT }}
